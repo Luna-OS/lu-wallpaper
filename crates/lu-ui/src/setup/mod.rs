@@ -88,17 +88,15 @@ pub fn run(settings: &Settings) -> Option<ExitCode> {
     };
     #[cfg(windows)]
     system::load_libraries();
-    let uninstall = matches!(job, Job::Uninstall { .. });
     let result = if arguments.silent {
         job.run(&|_| ())
     } else {
         window::show(job.clone()).or_else(|e| without_window(&job, &e))
     };
     #[cfg(windows)]
-    if uninstall {
+    if matches!(job, Job::Uninstall { .. }) {
         system::farewell();
     }
-    let _ = uninstall;
     Some(finish(result))
 }
 

@@ -36,6 +36,7 @@ struct Window {
     stage: Stage,
     since: Instant,
     started: Instant,
+    last_frame: Instant,
     /// Follows the real progress slowly.
     shown: f32,
     scene: scene::Scene,
@@ -67,6 +68,7 @@ pub fn show(job: Job) -> Result<()> {
                 stage: Stage::Ready,
                 since: Instant::now(),
                 started: Instant::now(),
+                last_frame: Instant::now(),
                 shown: 0.0,
                 scene: scene::Scene::new(),
                 events: mpsc::channel(),
@@ -93,8 +95,9 @@ impl eframe::App for Window {
             Stage::Working(done, _) => *done,
             Stage::Done => 1.0,
         };
-        let step = context.input(|i| i.stable_dt).min(0.1) / MOONRISE;
-        self.shown += (goal - self.shown).clamp(-2.0 * step, step);
+        // The time of egui stands still when a slow computer takes long for a picture.
+        let passed = std::mem::replace(&mut self.last_frame, Instant::now()).elapsed();
+        self.shown = follow(self.shown, goal, passed.as_secs_f32());
         let next = match &self.stage {
             Stage::Working(_, Some(Ok(()))) if self.shown > 0.999 => Some(Stage::Done),
             Stage::Working(_, Some(Err(e))) => Some(Stage::Failed(e.clone())),
@@ -343,6 +346,13 @@ impl Window {
     }
 }
 
+/// Goes from `shown` towards `goal`, back twice as fast.
+fn follow(shown: f32, goal: f32, seconds: f32) -> f32 {
+    // Something else has kept the computer busy, do not jump.
+    let step = seconds.min(0.5) / MOONRISE;
+    shown + (goal - shown).clamp(-2.0 * step, step)
+}
+
 #[cfg_attr(not(windows), allow(unused_variables))]
 fn folder(ui: &mut Ui, install: &Install, sender: mpsc::Sender<Event>) {
     ui.horizontal(|ui| {
@@ -465,4 +475,23 @@ fn switch(ui: &mut Ui, on: &mut bool, text: &str) -> Response {
     }
     response.widget_info(|| WidgetInfo::selected(Role::Switch, true, *on, text));
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn moonrise_takes_the_same_time_everywhere() {
+        for frames_per_second in [3.0, 30.0, 144.0] {
+            let frame = 1.0 / frames_per_second;
+            let (mut shown, mut time) = (0.0, 0.0);
+            while shown < 0.999 {
+                shown = follow(shown, 1.0, frame);
+                time += frame;
+            }
+            assert!((time - MOONRISE).abs() <= 1.01 * frame + 0.01, "{time}");
+        }
+        assert_eq!(follow(0.01, 0.0, 0.4), 0.0);
+    }
 }
