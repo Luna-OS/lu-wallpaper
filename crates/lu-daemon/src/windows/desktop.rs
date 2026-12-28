@@ -29,14 +29,6 @@ const CLASS: PCWSTR = w!("LuWallpaperHost");
 const KEEP: SET_WINDOW_POS_FLAGS =
     SET_WINDOW_POS_FLAGS(SWP_NOMOVE.0 | SWP_NOSIZE.0 | SWP_NOACTIVATE.0);
 
-/// What is going to draw in a window.
-#[derive(Copy, Clone, PartialEq)]
-pub enum Content {
-    Direct3D,
-    /// The windows of the browser.
-    Children,
-}
-
 #[derive(Copy, Clone, Debug)]
 pub struct Desktop {
     parent: HWND,
@@ -137,7 +129,7 @@ impl Desktop {
     }
 
     /// Creates a hidden window for a wallpaper. It is shown with its first frame.
-    pub fn create_window(&self, bounds: Rect, content: Content) -> Result<HWND> {
+    pub fn create_window(&self, bounds: Rect) -> Result<HWND> {
         static REGISTER: Once = Once::new();
         REGISTER.call_once(|| {
             let class = WNDCLASSW {
@@ -151,15 +143,10 @@ impl Desktop {
             unsafe { RegisterClassW(&class) };
         });
         let at = self.to_parent(bounds);
-        let variant = std::env::var("LU_WALLPAPER_EXPERIMENT").unwrap_or_default();
-        let layered = match (self.icons.is_some(), content) {
-            (false, _) => WINDOW_EX_STYLE(0),
-            (true, Content::Direct3D) if variant == "plain" => WINDOW_EX_STYLE(0),
-            (true, Content::Direct3D) if variant == "composition" => WS_EX_NOREDIRECTIONBITMAP,
-            (true, Content::Direct3D) if variant == "composition-layered" => {
-                WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED
-            }
-            (true, _) => WS_EX_LAYERED,
+        let layered = if self.icons.is_some() {
+            WS_EX_LAYERED
+        } else {
+            WINDOW_EX_STYLE(0)
         };
         let disabled = if self.passive {
             WS_DISABLED
@@ -213,9 +200,7 @@ impl Desktop {
     fn arrange(&self, hwnd: HWND) {
         let Some(icons) = self.icons else { return };
         unsafe {
-            if GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_LAYERED.0 != 0 {
-                let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
-            }
+            let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
             let _ = SetWindowPos(hwnd, Some(icons), 0, 0, 0, 0, KEEP);
         }
         self.restack();

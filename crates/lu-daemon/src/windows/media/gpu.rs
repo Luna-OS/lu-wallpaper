@@ -15,10 +15,6 @@ use windows::{
                 ID3DBlob,
             },
             Direct3D11::*,
-            DirectComposition::{
-                DCompositionCreateDevice, IDCompositionDevice, IDCompositionTarget,
-                IDCompositionVisual,
-            },
             Dxgi::{
                 Common::{
                     DXGI_ALPHA_MODE_IGNORE, DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM,
@@ -26,11 +22,10 @@ use windows::{
                 },
                 DXGI_ERROR_DEVICE_HUNG, DXGI_ERROR_DEVICE_REMOVED, DXGI_ERROR_DEVICE_RESET,
                 DXGI_MWA_NO_ALT_ENTER, DXGI_PRESENT, DXGI_SCALING_STRETCH, DXGI_SWAP_CHAIN_DESC1,
-                DXGI_SWAP_EFFECT_FLIP_DISCARD, DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIDevice,
-                IDXGIDevice1, IDXGIDevice3, IDXGIFactory2, IDXGISwapChain1,
+                DXGI_SWAP_EFFECT_FLIP_DISCARD, DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIDevice1,
+                IDXGIDevice3, IDXGIFactory2, IDXGISwapChain1,
             },
         },
-        UI::WindowsAndMessaging::{GWL_EXSTYLE, GetWindowLongPtrW, WS_EX_NOREDIRECTIONBITMAP},
     },
     core::{Interface, PCSTR, s},
 };
@@ -381,34 +376,6 @@ impl Pipeline {
 pub struct Output {
     pub size: (u32, u32),
     chain: IDXGISwapChain1,
-    /// Keeps the connection between swap chain and window.
-    _composition: Option<(
-        IDCompositionDevice,
-        IDCompositionTarget,
-        IDCompositionVisual,
-    )>,
-}
-
-/// Hands the swap chain straight to the window manager, the window itself has no surface.
-fn compose(
-    gpu: &Gpu,
-    hwnd: HWND,
-    chain: &IDXGISwapChain1,
-) -> windows::core::Result<(
-    IDCompositionDevice,
-    IDCompositionTarget,
-    IDCompositionVisual,
-)> {
-    unsafe {
-        let device: IDCompositionDevice =
-            DCompositionCreateDevice(&gpu.device.cast::<IDXGIDevice>()?)?;
-        let target = device.CreateTargetForHwnd(hwnd, true)?;
-        let visual = device.CreateVisual()?;
-        visual.SetContent(chain)?;
-        target.SetRoot(&visual)?;
-        device.Commit()?;
-        Ok((device, target, visual))
-    }
 }
 
 const FORMAT: DXGI_FORMAT = DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -430,19 +397,6 @@ impl Output {
             AlphaMode: DXGI_ALPHA_MODE_IGNORE,
             ..Default::default()
         };
-        let style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
-        if style & WS_EX_NOREDIRECTIONBITMAP.0 != 0 {
-            let chain = unsafe {
-                gpu.factory
-                    .CreateSwapChainForComposition(&gpu.device, &desc, None)
-            }
-            .context("swap chain")?;
-            return Ok(Self {
-                size: (desc.Width, desc.Height),
-                _composition: Some(compose(gpu, hwnd, &chain).context("DirectComposition")?),
-                chain,
-            });
-        }
         let chain = unsafe {
             let _ = gpu
                 .factory
@@ -454,7 +408,6 @@ impl Output {
         Ok(Self {
             size: (desc.Width, desc.Height),
             chain,
-            _composition: None,
         })
     }
 

@@ -17,6 +17,13 @@ $report = [System.Collections.Generic.List[string]]::new()
 $report.Add("| Programm | Zustand | CPU (ein Kern) | davon dwm.exe | RAM (privat) | Prozesse |")
 $report.Add("| --- | --- | ---: | ---: | ---: | ---: |")
 
+# `-Wait` would also wait for everything that the program starts.
+function Start-Program([string]$path, [string[]]$arguments, [int]$seconds = 60) {
+    $process = Start-Process $path -ArgumentList $arguments -PassThru
+    if (-not $process.WaitForExit($seconds * 1000)) { throw "$path $arguments does not finish" }
+    Write-Host "$(Get-Date -Format T) $path $arguments"
+}
+
 function Save-Screen([string]$name) {
     $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $bitmap = [System.Drawing.Bitmap]::new($area.Width, $area.Height)
@@ -60,9 +67,9 @@ function Measure-Program([string]$name, [string]$folder) {
 }
 
 # ---- Lu Wallpaper ---------------------------------------------------------------------------------
-Start-Process $lu -ArgumentList "set", "`"$clip`"" -Wait -NoNewWindow
+Start-Program $lu "set", "`"$clip`""
 Measure-Program "Lu Wallpaper" (Resolve-Path $Program).Path
-Start-Process $lu -ArgumentList "quit" -Wait -NoNewWindow
+Start-Program $lu "quit"
 
 # ---- Lively ---------------------------------------------------------------------------------------
 $release = Invoke-RestMethod "https://api.github.com/repos/rocksdanister/lively/releases/latest" -Headers $(
@@ -73,12 +80,12 @@ Write-Host "Lively $($release.tag_name): $($asset.name)"
 $setup = Join-Path ([System.IO.Path]::GetTempPath()) $asset.name
 Invoke-WebRequest $asset.browser_download_url -OutFile $setup
 $folder = Join-Path $env:LOCALAPPDATA "Programs\Lively Wallpaper"
-Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$folder`"" -Wait
+Start-Program $setup "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$folder`"" 240
 $lively = Join-Path $folder "Lively.exe"
 Start-Process $lively
 Start-Sleep -Seconds 25
 Save-Screen "Lively-start"
-Start-Process $lively -ArgumentList "setwp", "--file", "`"$clip`"" -Wait
+Start-Program $lively "setwp", "--file", "`"$clip`""
 Start-Sleep -Seconds 15
 # The window is not needed in the background. Lively keeps running without it.
 Get-Process Lively.UI* -ErrorAction SilentlyContinue | Stop-Process -Force

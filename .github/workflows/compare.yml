@@ -40,22 +40,3 @@ jobs:
             compare/*.png
             compare/*.md
           if-no-files-found: ignore
-
-  experiment:
-    runs-on: windows-2025
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup toolchain install stable --profile minimal
-      - run: cargo build -p lu-daemon -p lu-cli --release --locked
-        env:
-          CARGO_PROFILE_RELEASE_LTO: "off"
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
-      - run: ./scripts/experiment.ps1 -Program target/release -Output experiment
-        shell: pwsh
-        timeout-minutes: 6
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: experiment
-          path: experiment

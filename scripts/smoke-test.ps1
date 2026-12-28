@@ -286,3 +286,5 @@ finally {
     }
 }
 if ($failures.Count) { throw "$($failures.Count) checks failed: $($failures -join '; ')" }
+# Otherwise the shell returns the exit code of the last program, which was meant to fail.
+exit 0

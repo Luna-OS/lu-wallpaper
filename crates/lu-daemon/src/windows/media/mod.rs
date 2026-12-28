@@ -11,10 +11,7 @@ use self::{
     gpu::{Gpu, Output, TextureUse, is_device_lost},
     video::Video,
 };
-use super::{
-    desktop::{Content, Desktop},
-    util::Owned,
-};
+use super::{desktop::Desktop, util::Owned};
 use crate::platform::{Player, PlayerEvent, PlayerEvents, PlayerSpec, Reply};
 use anyhow::{Context, Result, anyhow, bail};
 use fast_image_resize::{ResizeOptions, Resizer};
@@ -114,9 +111,7 @@ impl MediaPlayer {
             sender,
         };
         for surface in &spec.surfaces {
-            player
-                .windows
-                .push(desktop.create_window(*surface, Content::Direct3D)?);
+            player.windows.push(desktop.create_window(*surface)?);
         }
         let windows: Vec<Window> = player.windows.iter().map(|w| Window(*w)).collect();
         let sender = player.sender.clone();

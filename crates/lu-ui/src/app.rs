@@ -482,6 +482,9 @@ impl eframe::App for App {
         Panel::top("bar")
             .frame(bar)
             .show(ui, |ui| self.top_bar(ui, &state));
+        if self.dialog.is_none() && ui.input(|i| i.key_pressed(Key::Escape)) {
+            self.show_settings = false;
+        }
         if self.show_settings {
             CentralPanel::default().show(ui, |ui| {
                 let requests = self.settings_page.show(ui, &state);
