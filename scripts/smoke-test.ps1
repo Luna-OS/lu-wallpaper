@@ -166,6 +166,22 @@ try {
         $shot = Join-Path $Output "3-video-own-screenshot.png"
         Invoke-Lu screenshot $shot | Out-Null
         Check (Test-Path $shot) "Video screenshot"
+        # This screen is 4:3 and the video 16:9, like one video across two monitors it does not fit.
+        foreach ($case in @(@("Fit", 2, $true), @("Stretch", 1, $false), @("Fill", 3, $false))) {
+            Invoke-Lu prop "scaler=$($case[1])" | Out-Null
+            Start-Sleep -Milliseconds 500
+            $shot = Join-Path $Output "3-video-$($case[0].ToLower()).png"
+            Invoke-Lu screenshot $shot | Out-Null
+            $picture = [System.Drawing.Bitmap]::new($shot)
+            # Nothing in the video is black.
+            $bars = foreach ($y in 3, ($picture.Height - 4)) {
+                $colour = $picture.GetPixel([int]($picture.Width / 2), $y)
+                ($colour.R + $colour.G + $colour.B) -lt 20
+            }
+            $picture.Dispose()
+            Check (($bars -contains $true) -eq $case[2] -and ($bars -contains $false) -ne $case[2]) `
+                "Video, $($case[0]): bars at the top and bottom: $bars"
+        }
         Invoke-Lu pause | Out-Null
         Start-Sleep -Seconds 1
         Check ((Measure-Load "Video 1080p30" "pausiert") -lt 1) "Paused video needs no CPU"
