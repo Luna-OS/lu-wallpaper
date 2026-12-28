@@ -12,7 +12,7 @@ use lu_core::{
     properties::{Control, Property},
     url,
 };
-use std::{io::Write, path::Path, process::ExitCode};
+use std::{io::Write, path::Path, process::ExitCode, time::Duration};
 
 /// Exit code if a program needs the permission of the user first.
 const NEEDS_CONFIRMATION: u8 = 2;
@@ -37,6 +37,17 @@ fn run(action: Action) -> Result<ExitCode> {
         Action::Quit => match Client::connect() {
             Ok(mut client) => {
                 client.call(&Request::Quit)?;
+                // Otherwise the next command could still reach it.
+                let gone = (0..100).any(|_| {
+                    std::thread::sleep(Duration::from_millis(50));
+                    Client::connect().is_err()
+                });
+                if !gone {
+                    bail!(tr(
+                        "Der Hintergrundprozess reagiert nicht",
+                        "The background process does not respond"
+                    ));
+                }
             }
             // Not running, just as wanted.
             Err(_) => return Ok(ExitCode::SUCCESS),

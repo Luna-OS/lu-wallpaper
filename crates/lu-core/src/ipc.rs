@@ -268,6 +268,7 @@ impl Client {
         }
         let program = std::env::current_exe()?
             .with_file_name(format!("lu-wallpaper{}", std::env::consts::EXE_SUFFIX));
+        keep_output_private();
         Command::new(&program)
             .arg("--background")
             .stdin(Stdio::null())
@@ -303,6 +304,27 @@ impl Client {
         }
     }
 }
+
+/// Windows hands the output of this process to every child, even if the child gets its own. The
+/// background process would keep the pipe of `lu start | more` open until it is closed.
+#[cfg(windows)]
+fn keep_output_private() {
+    const HANDLE_FLAG_INHERIT: u32 = 1;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetStdHandle(which: u32) -> isize;
+        fn SetHandleInformation(handle: isize, mask: u32, flags: u32) -> i32;
+    }
+    // STD_INPUT_HANDLE, STD_OUTPUT_HANDLE and STD_ERROR_HANDLE. Fails harmlessly without a console.
+    for which in [-10i32, -11, -12] {
+        unsafe {
+            SetHandleInformation(GetStdHandle(which.cast_unsigned()), HANDLE_FLAG_INHERIT, 0)
+        };
+    }
+}
+
+#[cfg(not(windows))]
+fn keep_output_private() {}
 
 #[cfg(test)]
 mod tests {

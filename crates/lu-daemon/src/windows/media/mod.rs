@@ -3,6 +3,7 @@
 //! Each wallpaper has one thread that sleeps until there is something to draw. While the
 //! wallpaper is paused it sleeps without any timeout, so it uses no CPU time at all.
 
+mod foundation;
 mod gpu;
 mod video;
 
@@ -35,7 +36,6 @@ use windows::Win32::{
     Graphics::Direct3D11::{ID3D11ShaderResourceView, ID3D11Texture2D},
     Media::MediaFoundation::{
         MF_MEDIA_ENGINE_EVENT, MF_MEDIA_ENGINE_EVENT_ERROR, MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA,
-        MF_VERSION, MFSTARTUP_NOSOCKET, MFShutdown, MFStartup,
     },
     System::{
         Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize},
@@ -206,22 +206,6 @@ impl Drop for MediaPlayer {
     }
 }
 
-/// Initialises Media Foundation only for videos.
-struct MediaFoundation;
-
-impl MediaFoundation {
-    fn start() -> Result<Self> {
-        unsafe { MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET) }.context("Media Foundation")?;
-        Ok(Self)
-    }
-}
-
-impl Drop for MediaFoundation {
-    fn drop(&mut self) {
-        let _ = unsafe { MFShutdown() };
-    }
-}
-
 /// State that survives a lost graphics device.
 struct Session {
     kind: WallpaperType,
@@ -296,7 +280,7 @@ struct Stage {
 impl Session {
     fn run(&mut self) -> Result<()> {
         let _mf = (self.kind == WallpaperType::Video)
-            .then(MediaFoundation::start)
+            .then(foundation::MediaFoundation::start)
             .transpose()?;
         let mut losses = 0;
         loop {

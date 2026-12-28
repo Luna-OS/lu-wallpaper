@@ -34,10 +34,20 @@ function Check([bool]$ok, [string]$what) {
     if (-not $ok) { $failures.Add($what) }
 }
 
+# Also fails if a pipe stays open, for example because the background process has inherited it.
 function Invoke-Lu {
-    $text = & $lu @args 2>&1 | Out-String
-    if ($LASTEXITCODE -ne 0) { throw "lu $args`: $text" }
-    $text.Trim()
+    $start = [System.Diagnostics.ProcessStartInfo]::new($lu)
+    foreach ($argument in $args) { $start.ArgumentList.Add($argument) }
+    $start.RedirectStandardOutput = $start.RedirectStandardError = $true
+    $start.StandardOutputEncoding = $start.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+    $process = [System.Diagnostics.Process]::Start($start)
+    $text, $problem = $process.StandardOutput.ReadToEndAsync(), $process.StandardError.ReadToEndAsync()
+    if (-not [System.Threading.Tasks.Task]::WaitAll(@($text, $problem), 30000)) {
+        throw "lu $args does not finish (process has exited: $($process.HasExited))"
+    }
+    $process.WaitForExit()
+    if ($process.ExitCode -ne 0) { throw "lu $args`: $($problem.Result)" }
+    $text.Result.Trim()
 }
 
 function Get-Active { (Invoke-Lu status --json | ConvertFrom-Json).active | Select-Object -First 1 }
@@ -203,6 +213,20 @@ try {
         Check (Wait-Until { [System.Windows.Forms.Application]::DoEvents(); (Get-Active).playback -eq "hidden" } 5) "Fullscreen window hides"
         $form.Close(); [System.Windows.Forms.Application]::DoEvents()
         Check (Wait-Until { (Get-Active).playback -eq "playing" } 5) "Continues afterwards"
+    }
+
+    # ---- Window -----------------------------------------------------------------------------------
+    Invoke-Lu ui | Out-Null
+    $open = Wait-Until { [Native]::FindWindow($null, "Lu Wallpaper") -ne 0 } 15
+    Check $open "Window opens"
+    Start-Sleep -Seconds 3
+    (Save-Screen "8-window").Dispose()
+    $ui = Get-Process lu-wallpaper-ui -ErrorAction SilentlyContinue
+    Check ($null -ne $ui) "Window stays open"
+    if ($ui) {
+        $report.Add(("| Fenster | offen | | {0:N0} MB | |" -f ($ui.PrivateMemorySize64 / 1MB)))
+        $ui.CloseMainWindow() | Out-Null
+        Check (Wait-Until { -not (Get-Process lu-wallpaper-ui -ErrorAction SilentlyContinue) } 5) "Window closes"
     }
 
     # ---- Explorer restart -----------------------------------------------------------------------

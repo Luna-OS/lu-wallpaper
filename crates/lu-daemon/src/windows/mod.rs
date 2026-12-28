@@ -389,15 +389,8 @@ impl App {
                 watch::request_check();
             }
             TIMER_SCREENSAVER => {
-                if self
-                    .engine
-                    .platform
-                    .screensaver
-                    .as_mut()
-                    .is_some_and(|s| s.wants_to_quit())
-                {
-                    return false;
-                }
+                let screensaver = &mut self.engine.platform.screensaver;
+                return !screensaver.as_mut().is_some_and(Screensaver::wants_to_quit);
             }
             _ => {}
         }

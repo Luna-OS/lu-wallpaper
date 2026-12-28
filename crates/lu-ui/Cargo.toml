@@ -12,4 +12,21 @@ name = "lu-wallpaper-ui"
 path = "src/main.rs"
 
 [dependencies]
+anyhow.workspace = true
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "default_fonts", "wgpu_no_default_features"] }
+image.workspace = true
 lu-core.workspace = true
+serde_json.workspace = true
+
+# Direct3D 12 exists on every supported Windows, OpenGL does not (remote sessions, VMs).
+[target.'cfg(windows)'.dependencies]
+rfd = { version = "0.17", default-features = false }
+wgpu = { version = "30", default-features = false, features = ["dx12"] }
+
+# Only for development.
+[target.'cfg(not(windows))'.dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["x11", "wayland"] }
+wgpu = { version = "30", default-features = false, features = ["vulkan", "gles"] }
+
+[build-dependencies]
+winresource.workspace = true

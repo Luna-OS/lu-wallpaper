@@ -3,7 +3,7 @@
 //! The engine decodes on the graphics card and copies each frame straight into our swap chain,
 //! scaling and colour conversion included. The CPU never touches a pixel.
 
-use super::{Command, gpu::Gpu};
+use super::{Command, foundation, gpu::Gpu};
 use anyhow::{Context, Result, bail};
 use lu_core::{fit::Placement, i18n::tr};
 use std::path::Path;
@@ -48,14 +48,10 @@ impl Video {
     /// Starts loading. The result arrives as `Command::Engine`.
     pub fn open(gpu: &Gpu, path: &Path, audio: bool, sender: super::Sender) -> Result<Self> {
         unsafe {
-            let (mut token, mut manager) = (0, None);
-            MFCreateDXGIDeviceManager(&mut token, &mut manager)?;
-            let manager = manager.context("device manager")?;
+            let (manager, token) = foundation::create_manager()?;
             manager.ResetDevice(&gpu.device, token)?;
 
-            let mut attributes = None;
-            MFCreateAttributes(&mut attributes, 3)?;
-            let attributes = attributes.context("attributes")?;
+            let attributes = foundation::create_attributes(3)?;
             let notify: IMFMediaEngineNotify = Notify(sender).into();
             attributes.SetUnknown(&MF_MEDIA_ENGINE_CALLBACK, &notify)?;
             attributes.SetUnknown(&MF_MEDIA_ENGINE_DXGI_MANAGER, &manager)?;
@@ -63,17 +59,9 @@ impl Video {
                 &MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT,
                 DXGI_FORMAT_B8G8R8A8_UNORM.0 as u32,
             )?;
-            let factory: IMFMediaEngineClassFactory = CoCreateInstance(
-                &CLSID_MFMediaEngineClassFactory,
-                None,
-                CLSCTX_INPROC_SERVER,
-            )
-            .with_context(|| {
-                tr(
-                    "Media Foundation fehlt (Windows N? Dann das Media Feature Pack installieren)",
-                    "Media Foundation is missing (Windows N? Install the Media Feature Pack)",
-                )
-            })?;
+            let factory: IMFMediaEngineClassFactory =
+                CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER)
+                    .with_context(foundation::missing)?;
             // Without sound the audio track is not even decoded.
             let flags = if audio {
                 0
