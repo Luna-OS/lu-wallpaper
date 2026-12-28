@@ -172,13 +172,13 @@ try {
             Start-Sleep -Milliseconds 500
             $shot = Join-Path $Output "3-video-$($case[0].ToLower()).png"
             Invoke-Lu screenshot $shot | Out-Null
-            $picture = [System.Drawing.Bitmap]::new($shot)
+            $frame = [System.Drawing.Bitmap]::new($shot)
             # Nothing in the video is black.
-            $bars = foreach ($y in 3, ($picture.Height - 4)) {
-                $colour = $picture.GetPixel([int]($picture.Width / 2), $y)
+            $bars = foreach ($y in 3, ($frame.Height - 4)) {
+                $colour = $frame.GetPixel([int]($frame.Width / 2), $y)
                 ($colour.R + $colour.G + $colour.B) -lt 20
             }
-            $picture.Dispose()
+            $frame.Dispose()
             Check (($bars -contains $true) -eq $case[2] -and ($bars -contains $false) -ne $case[2]) `
                 "Video, $($case[0]): bars at the top and bottom: $bars"
         }

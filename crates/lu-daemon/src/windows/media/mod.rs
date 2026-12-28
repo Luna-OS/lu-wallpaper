@@ -262,13 +262,19 @@ impl Picture {
     }
 }
 
+struct Scratch {
+    texture: ID3D11Texture2D,
+    view: ID3D11ShaderResourceView,
+    size: (u32, u32),
+}
+
 /// Everything that belongs to one graphics device.
 struct Stage {
     /// Dropped before the device.
     source: Option<Source>,
     outputs: Vec<Output>,
-    /// Intermediate targets for the colour pass.
-    scratch: Vec<Option<(ID3D11Texture2D, ID3D11ShaderResourceView)>>,
+    /// Intermediate targets of videos for the shader pass.
+    scratch: Vec<Option<Scratch>>,
     gpu: Gpu,
     /// The current frame has to be drawn again on every output.
     redraw: bool,
@@ -738,18 +744,32 @@ impl Session {
         match stage.source.as_ref().context("no source")? {
             Source::Video { video, .. } => {
                 let placement = place(video.size, size, self.options.scaler);
-                if color.is_neutral() {
+                let distorts = placement.distorts(video.size);
+                if color.is_neutral() && !distorts {
                     return video.copy_frame(target, &placement);
                 }
-                if stage.scratch[i].is_none() {
-                    let texture = stage.gpu.texture(size, TextureUse::Target)?;
-                    let view = stage.gpu.view(&texture)?;
-                    stage.scratch[i] = Some((texture, view));
+                // The media engine never changes the shape of a video, it adds black bars instead.
+                // So it only copies the frame as it is and the shader does the stretching.
+                let between = if distorts { video.size } else { size };
+                let full = place(between, between, Scaler::Stretch);
+                let (first, second) = if distorts {
+                    (full, placement)
+                } else {
+                    (placement, full)
+                };
+                if stage.scratch[i].as_ref().is_none_or(|s| s.size != between) {
+                    let texture = stage.gpu.texture(between, TextureUse::Target)?;
+                    stage.scratch[i] = Some(Scratch {
+                        view: stage.gpu.view(&texture)?,
+                        texture,
+                        size: between,
+                    });
                 }
-                let (texture, view) = stage.scratch[i].as_ref().context("scratch")?;
-                video.copy_frame(texture, &placement)?;
-                let full = place(size, size, Scaler::Stretch);
-                stage.gpu.draw(view, target, &full, &color.matrix(), true)
+                let scratch = stage.scratch[i].as_ref().context("scratch")?;
+                video.copy_frame(&scratch.texture, &first)?;
+                stage
+                    .gpu
+                    .draw(&scratch.view, target, &second, &color.matrix(), !distorts)
             }
             Source::Gif { picture, .. } => {
                 let placement = place(picture.size, size, self.options.scaler);
