@@ -1,7 +1,7 @@
 //! Settings page.
 
 use crate::controls::{choice, dropdown};
-use eframe::egui::{Frame, Margin, RichText, ScrollArea, Slider, TextEdit, Ui};
+use eframe::egui::{Frame, Margin, RichText, ScrollArea, Slider, TextEdit, Ui, UiBuilder, Vec2};
 use lu_core::{
     Settings, VERSION,
     fit::Scaler,
@@ -10,6 +10,8 @@ use lu_core::{
     settings::{InputForward, Language, PauseScope, Theme},
 };
 use serde_json::{Map, Value, json};
+
+const WIDTH: f32 = 680.0;
 
 #[derive(Default)]
 pub struct SettingsPage {
@@ -23,7 +25,12 @@ impl SettingsPage {
         let mut requests = Vec::new();
         let mut s = state.settings.clone();
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-            ui.set_max_width(680.0);
+            // One column in the middle.
+            let margin = ((ui.available_width() - WIDTH) / 2.0).max(0.0);
+            let area = ui.max_rect().shrink2(Vec2::new(margin, 0.0));
+            let mut column = ui.new_child(UiBuilder::new().max_rect(area));
+            let ui_outside = ui;
+            let ui = &mut column;
             section(ui, tr("Allgemein", "General"), |ui| {
                 ui.checkbox(&mut s.autostart, tr("Mit Windows starten", "Start with Windows"));
                 row(ui, tr("Sprache", "Language"), |ui| {
@@ -141,6 +148,8 @@ impl SettingsPage {
                 }
             });
             ui.label(RichText::new(format!("Lu Wallpaper {VERSION} · GPL-3.0")).small().weak());
+            let used = ui.min_rect();
+            ui_outside.advance_cursor_after_rect(used);
         });
         if let Some(patch) = difference(&state.settings, &s) {
             requests.push(Request::PatchSettings { patch });

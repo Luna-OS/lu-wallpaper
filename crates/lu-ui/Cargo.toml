@@ -13,7 +13,9 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
-eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "default_fonts", "wgpu_no_default_features"] }
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "links", "system_fonts", "wgpu_no_default_features"] }
+# The symbols of the buttons are emojis.
+egui = { version = "0.38.1", default-features = false, features = ["monochrome_emoji_fonts"] }
 image.workspace = true
 lu-core.workspace = true
 serde_json.workspace = true

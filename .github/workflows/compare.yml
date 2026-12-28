@@ -1,0 +1,42 @@
+name: Compare with Lively
+
+# Only when the measurement itself changes or on demand, it takes a while.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/compare-with-lively.ps1
+      - .github/workflows/compare.yml
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  compare:
+    name: Same video, both programs
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --workspace --release --locked
+      - run: ./scripts/package.ps1
+        shell: pwsh
+      - name: Measure
+        shell: pwsh
+        run: ./scripts/compare-with-lively.ps1 -Program dist/lu-wallpaper -Output compare
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compare-with-lively
+          path: |
+            compare/*.png
+            compare/*.md
+          if-no-files-found: ignore

@@ -303,7 +303,8 @@ impl App {
             return;
         };
         let mut open = true;
-        let modal = Modal::new(Id::unique("dialog")).show(context, |ui| {
+        let frame = Frame::window(&context.global_style()).inner_margin(Margin::same(20));
+        let modal = Modal::new(Id::unique("dialog")).frame(frame).show(context, |ui| {
             ui.set_width(400.0);
             let confirm = match &mut dialog {
                 Dialog::AddUrl(address) => {

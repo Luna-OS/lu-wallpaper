@@ -2,12 +2,12 @@
 
 use crate::{
     app::App,
-    controls::{choice, kind_name, primary_button},
+    controls::{choice, kind_name, primary},
     theme,
 };
 use eframe::egui::{
-    Align2, Color32, ComboBox, FontId, Id, Image, Key, Label, Rect, RichText, ScrollArea, Sense,
-    Slider, Stroke, StrokeKind, TextEdit, Ui, Vec2,
+    Align, Align2, Button, Color32, ComboBox, FontId, Id, Image, Key, Label, Layout, Rect,
+    RichText, ScrollArea, Sense, Slider, Stroke, StrokeKind, TextEdit, Ui, Vec2,
 };
 use lu_core::{
     Wallpaper,
@@ -205,15 +205,14 @@ impl App {
         let everywhere = monitors
             .iter()
             .all(|m| running(&m.id).is_some_and(|a| a.error.is_none()));
+        let size = Vec2::new(ui.available_width(), 34.0);
+        let close = Button::new(tr("Wallpaper schließen", "Close wallpaper"));
         if everywhere && active.is_some() {
-            if ui
-                .add_sized([ui.available_width(), 34.0], close_button())
-                .clicked()
-            {
+            if ui.add_sized(size, close).clicked() {
                 let monitor = self.monitor.filter(|_| state.is_per_monitor());
                 self.send(Request::CloseWallpaper { monitor });
             }
-        } else if primary_button(ui, tr("Als Wallpaper setzen", "Set as wallpaper")).clicked() {
+        } else if primary(ui, tr("Als Wallpaper setzen", "Set as wallpaper"), size).clicked() {
             self.set_wallpaper(&w.id);
         }
     }
@@ -240,12 +239,11 @@ impl App {
         let mut reset = false;
         ui.horizontal(|ui| {
             ui.label(RichText::new(tr("Anpassen", "Customise")).strong());
-            ui.with_layout(
-                eframe::egui::Layout::right_to_left(eframe::egui::Align::Center),
-                |ui| {
-                    reset = ui.small_button(tr("↺ Standard", "↺ Defaults")).clicked();
-                },
-            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let button = Button::new(tr("↺ Standard", "↺ Defaults")).frame(false);
+                let hint = tr("Auf Standard zurücksetzen", "Reset to defaults");
+                reset = ui.add(button).on_hover_text(hint).clicked();
+            });
         });
         for property in &mut self.details.properties {
             if let Some(value) = edit(ui, property) {
@@ -263,10 +261,6 @@ impl App {
             });
         }
     }
-}
-
-fn close_button() -> eframe::egui::Button<'static> {
-    eframe::egui::Button::new(tr("Wallpaper schließen", "Close wallpaper"))
 }
 
 /// Returns the new value if it was changed.

@@ -98,7 +98,7 @@ fn visuals(dark: bool) -> Visuals {
     v.extreme_bg_color = if dark {
         Color32::from_rgb(14, 12, 20)
     } else {
-        Color32::WHITE
+        Color32::from_rgb(240, 237, 248)
     };
     v.window_stroke = Stroke::new(1.0, line);
     v.window_corner_radius = CornerRadius::same(12);

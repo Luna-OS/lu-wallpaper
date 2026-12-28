@@ -5,18 +5,12 @@ use eframe::egui::{Button, Color32, ComboBox, Response, RichText, Ui, Vec2};
 use lu_core::{WallpaperType, i18n::tr};
 
 /// The one button that matters most.
-pub fn primary_button(ui: &mut Ui, text: &str) -> Response {
-    let size = Vec2::new(ui.available_width(), 34.0);
-    primary(ui, text, size)
-}
-
 pub fn primary(ui: &mut Ui, text: &str, size: Vec2) -> Response {
     let fill = theme::accent(ui.visuals().dark_mode);
-    ui.add(
-        Button::new(RichText::new(text).color(Color32::WHITE).strong())
-            .fill(fill)
-            .min_size(size),
-    )
+    let text = RichText::new(text).color(Color32::WHITE).strong();
+    // Centres the text, a minimum size alone does not.
+    let size = size.max(ui.spacing().interact_size);
+    ui.add_sized(size, Button::new(text).fill(fill))
 }
 
 /// A few options next to each other. Returns true if the choice has changed.
