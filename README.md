@@ -24,7 +24,7 @@ Animierte Desktop-Hintergründe für Windows 10 und 11: Videos, GIFs, Bilder, We
 1. ZIP von den [Releases](https://github.com/Luna-OS/lu-wallpaper/releases) laden und irgendwohin entpacken
 2. `lu-wallpaper.exe` starten
 
-Es läuft ohne Installation und ohne Administratorrechte. Webseiten brauchen die [WebView2-Laufzeit](https://developer.microsoft.com/microsoft-edge/webview2/), die ist bei Windows 11 und aktuellem Windows 10 schon dabei. Die „N“-Editionen von Windows brauchen für Videos das Media Feature Pack.
+Es läuft ohne Installation und ohne Administratorrechte. Webseiten brauchen die [WebView2-Laufzeit](https://developer.microsoft.com/microsoft-edge/webview2/), die ist bei Windows 11 und aktuellem Windows 10 schon dabei. Die „N“-Editionen von Windows brauchen für Videos das Media Feature Pack. Codecs, die Windows nicht mitbringt (je nach PC HEVC oder AV1), gibt es im Microsoft Store.
 
 Als **Bildschirmschoner**: Rechtsklick auf `Lu Wallpaper.scr` → *Installieren*. Die Datei muss im Programmordner bleiben.
 
@@ -42,7 +42,16 @@ Einstellungen und Bibliothek liegen in `%LOCALAPPDATA%\Lu Wallpaper`.
 | Verdeckte Webseite | wird angehalten | wird angehalten und gibt Speicher frei |
 | Fenster | WinUI | wird nur gestartet, wenn man es öffnet |
 
-<!-- numbers -->
+Gemessen mit demselben 1080p-Video (30 Bilder/s) auf demselben Rechner, Lively 2.2.1.0:
+
+| | Lively | Lu Wallpaper |
+| --- | ---: | ---: |
+| Arbeitsspeicher, Video läuft | 251 MB | 114 MB |
+| Arbeitsspeicher, Desktop verdeckt | 248 MB | 7 MB |
+| CPU, Video läuft (100 % = ein Kern) | 391 % | 54 % |
+| CPU, Desktop verdeckt | 0 % | 0 % |
+
+Zur Einordnung: Der Testrechner ist ein Server **ohne Grafikkarte**, die CPU muss dort auch das Bild berechnen. Auf einem normalen PC übernimmt das die Grafikkarte, dann brauchen beide viel weniger CPU und der Abstand ist kleiner. Die Messung läuft in der CI ([`compare.yml`](.github/workflows/compare.yml)) und lässt sich mit `scripts/compare-with-lively.ps1` wiederholen.
 
 ## Kommandozeile
 
