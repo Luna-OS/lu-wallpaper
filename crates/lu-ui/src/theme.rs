@@ -7,6 +7,8 @@ use eframe::egui::{
 use lu_core::settings;
 use std::sync::Arc;
 
+/// Font family for big titles.
+pub const TITLE: &str = "title";
 pub const ROUND: CornerRadius = CornerRadius::same(8);
 
 /// Violet like the evening sky of the icon.
@@ -49,19 +51,32 @@ pub fn apply(context: &egui::Context, theme: settings::Theme) {
     });
 }
 
-/// The font of Windows if it is there, the built-in one otherwise.
+/// The fonts of Windows if they are there, the built-in ones otherwise.
 fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
     let folder = std::env::var_os("WINDIR").map(|w| std::path::Path::new(&w).join("Fonts"));
-    if let Some(data) = folder.and_then(|f| std::fs::read(f.join("segoeui.ttf")).ok()) {
-        fonts
-            .font_data
-            .insert("segoe".into(), Arc::new(FontData::from_owned(data)));
-        fonts
-            .families
-            .entry(FontFamily::Proportional)
-            .or_default()
-            .insert(0, "segoe".into());
+    let title = FontFamily::Name(TITLE.into());
+    let families = &mut fonts.families;
+    let built_in = families
+        .get(&FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+    families.insert(title.clone(), built_in);
+    for (family, file) in [
+        (FontFamily::Proportional, "segoeui.ttf"),
+        (title, "seguisb.ttf"),
+    ] {
+        let data = folder.as_ref().map(|f| std::fs::read(f.join(file)));
+        if let Some(Ok(data)) = data {
+            fonts
+                .font_data
+                .insert(file.into(), Arc::new(FontData::from_owned(data)));
+            fonts
+                .families
+                .entry(family)
+                .or_default()
+                .insert(0, file.into());
+        }
     }
     fonts
 }

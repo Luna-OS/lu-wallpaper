@@ -1816,7 +1816,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lu-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "lu-core",
@@ -1825,7 +1825,7 @@ dependencies = [
 
 [[package]]
 name = "lu-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "gif",
@@ -1836,12 +1836,13 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "windows",
  "zip",
 ]
 
 [[package]]
 name = "lu-daemon"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "fast_image_resize",
@@ -1860,14 +1861,14 @@ dependencies = [
 
 [[package]]
 name = "lu-screensaver"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "winresource",
 ]
 
 [[package]]
 name = "lu-ui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "eframe",
@@ -1876,8 +1877,11 @@ dependencies = [
  "lu-core",
  "rfd",
  "serde_json",
+ "tempfile",
  "wgpu",
+ "windows",
  "winresource",
+ "zip",
 ]
 
 [[package]]

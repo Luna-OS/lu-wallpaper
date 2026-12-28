@@ -65,6 +65,10 @@ jobs:
         shell: pwsh
         run: ./scripts/smoke-test.ps1 -Program dist/lu-wallpaper -Output smoke
         timeout-minutes: 10
+      - name: Install, update and remove
+        shell: pwsh
+        run: ./scripts/setup-test.ps1 -Setup dist/lu-wallpaper-setup.exe -Output smoke
+        timeout-minutes: 10
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -76,6 +80,11 @@ jobs:
         with:
           name: lu-wallpaper-windows-x64
           path: dist/lu-wallpaper
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'windows-2025'
+        with:
+          name: lu-wallpaper-setup
+          path: dist/lu-wallpaper-setup.exe
 
   release:
     name: Release
@@ -91,9 +100,13 @@ jobs:
         with:
           name: lu-wallpaper-windows-x64
           path: Lu Wallpaper
+      - uses: actions/download-artifact@v4
+        with:
+          name: lu-wallpaper-setup
+      - run: mv lu-wallpaper-setup.exe "lu-wallpaper-$VERSION-setup.exe"
       - run: zip -r "lu-wallpaper-$VERSION-windows-x64.zip" "Lu Wallpaper"
-      - run: sha256sum *.zip > SHA256SUMS
+      - run: sha256sum *.exe *.zip > SHA256SUMS
       # Creates the tag, too, if there is none yet.
-      - run: gh release create "$VERSION" *.zip SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Lu Wallpaper $VERSION" --generate-notes
+      - run: gh release create "$VERSION" *.exe *.zip SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Lu Wallpaper $VERSION" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

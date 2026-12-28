@@ -25,7 +25,7 @@ use self::{
     input::InputForwarder,
     screensaver::Screensaver,
     tray::Tray,
-    util::{pcwstr, quoted, sibling, wide},
+    util::{pcwstr, sibling, wide},
     watch::Watcher,
 };
 use crate::{
@@ -37,9 +37,10 @@ use anyhow::{Context, Result, bail};
 use lu_core::{
     APP_NAME, Monitor, Settings,
     i18n::{self, tr},
-    ipc::{Client, Request},
+    ipc::{self, Client, Request},
     paths::Paths,
     settings::InputForward,
+    win,
 };
 use std::{
     cell::RefCell,
@@ -55,7 +56,6 @@ use windows::{
         System::{
             Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx},
             Power::POWERBROADCAST_SETTING,
-            Registry::{HKEY_CURRENT_USER, REG_SZ, RegDeleteKeyValueW, RegSetKeyValueW},
             Threading::CREATE_NO_WINDOW,
         },
         UI::{
@@ -85,8 +85,7 @@ const POWER_SETTING_CHANGED: usize = 0x8013;
 const TRAY_SELECT: u32 = WM_USER;
 const TRAY_KEY_SELECT: u32 = WM_USER + 1;
 
-/// Without this switch the user interface opens, too.
-const BACKGROUND: &str = "--background";
+const UI_PROGRAM: &str = "lu-wallpaper-ui.exe";
 
 /// What the window procedure noted for the main loop.
 enum Event {
@@ -133,7 +132,7 @@ impl Mode {
             "/p" | "-p" => value.parse().map_or(Self::Configure, Self::Preview),
             "/c" | "-c" => Self::Configure,
             _ => Self::Normal {
-                background: arguments.iter().any(|a| a == BACKGROUND),
+                background: arguments.iter().any(|a| a == ipc::BACKGROUND),
             },
         }
     }
@@ -487,29 +486,12 @@ impl Platform for WindowsPlatform {
     }
 
     fn set_autostart(&mut self, on: bool) -> Result<()> {
-        const KEY: windows::core::PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
-        let name = wide(APP_NAME);
         if on {
-            let command = wide(format!(
-                "{} {BACKGROUND}",
-                quoted(&std::env::current_exe()?)
-            ));
-            unsafe {
-                RegSetKeyValueW(
-                    HKEY_CURRENT_USER,
-                    KEY,
-                    pcwstr(&name),
-                    REG_SZ.0,
-                    Some(command.as_ptr().cast()),
-                    size_of_val(&*command) as u32,
-                )
-            }
-            .ok()?;
+            win::set_autostart(&std::env::current_exe()?)
         } else {
-            // Fails if there is no entry, which is just as good.
-            let _ = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, KEY, pcwstr(&name)) };
+            win::clear_autostart();
+            Ok(())
         }
-        Ok(())
     }
 
     fn set_desktop_icons(&mut self, visible: bool) -> Result<()> {
@@ -517,8 +499,8 @@ impl Platform for WindowsPlatform {
     }
 
     fn show_ui(&mut self) -> Result<()> {
-        // The window title is the name of the program.
-        if let Ok(window) = unsafe { FindWindowW(None, w!("Lu Wallpaper")) } {
+        // The title alone is not enough: Explorer shows the folder of the program under that name.
+        if let Some(window) = win::find_window(APP_NAME, UI_PROGRAM) {
             unsafe {
                 if IsIconic(window).as_bool() {
                     let _ = ShowWindowAsync(window, SW_RESTORE);
@@ -527,7 +509,7 @@ impl Platform for WindowsPlatform {
             }
             return Ok(());
         }
-        let Some(program) = sibling("lu-wallpaper-ui.exe") else {
+        let Some(program) = sibling(UI_PROGRAM) else {
             bail!(tr(
                 "lu-wallpaper-ui.exe fehlt",
                 "lu-wallpaper-ui.exe is missing"
