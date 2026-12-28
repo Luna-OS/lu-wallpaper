@@ -6,13 +6,18 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Publish this version, for example v0.1.0 (empty: only test)"
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A push must not cancel a release that is on its way.
+  group: ci-${{ github.ref }}-${{ inputs.version }}
+  cancel-in-progress: ${{ !inputs.version }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -24,6 +29,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check the version to publish
+        if: inputs.version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: ./scripts/check-version.sh "$VERSION"
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
@@ -69,17 +79,21 @@ jobs:
 
   release:
     name: Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.version
     needs: [lint, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      VERSION: ${{ inputs.version || github.ref_name }}
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: lu-wallpaper-windows-x64
           path: Lu Wallpaper
-      - run: zip -r "lu-wallpaper-${GITHUB_REF_NAME}-windows-x64.zip" "Lu Wallpaper"
-      - run: gh release create "$GITHUB_REF_NAME" *.zip --repo "$GITHUB_REPOSITORY" --generate-notes
+      - run: zip -r "lu-wallpaper-$VERSION-windows-x64.zip" "Lu Wallpaper"
+      - run: sha256sum *.zip > SHA256SUMS
+      # Creates the tag, too, if there is none yet.
+      - run: gh release create "$VERSION" *.zip SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Lu Wallpaper $VERSION" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
