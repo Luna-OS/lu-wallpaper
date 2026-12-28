@@ -56,6 +56,18 @@ pub struct Placement {
     pub dst: Rect,
 }
 
+impl Placement {
+    /// Whether the picture changes its shape by more than what rounding to whole pixels does.
+    pub fn distorts(&self, src: (u32, u32)) -> bool {
+        let w = f64::from(self.right - self.left) * f64::from(src.0);
+        let h = f64::from(self.bottom - self.top) * f64::from(src.1);
+        let (dw, dh) = (f64::from(self.dst.w), f64::from(self.dst.h));
+        // Size on the target if the shape stayed the same.
+        let scale = (dw / w).min(dh / h);
+        dw - w * scale > 1.0 || dh - h * scale > 1.0
+    }
+}
+
 pub fn place(src: (u32, u32), dst: (u32, u32), scaler: Scaler) -> Placement {
     let full = Placement {
         left: 0.0,
@@ -101,6 +113,23 @@ pub fn place(src: (u32, u32), dst: (u32, u32), scaler: Scaler) -> Placement {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_stretching_distorts() {
+        // One screen, two next to each other, one on top of the other, and an odd size.
+        for dst in [(1920, 1080), (3840, 1080), (1920, 2160), (1366, 768)] {
+            for src in [(1920, 1080), (640, 480), (1080, 1920), (853, 480)] {
+                for scaler in [Scaler::None, Scaler::Contain, Scaler::Cover] {
+                    let p = place(src, dst, scaler);
+                    assert!(!p.distorts(src), "{src:?} {dst:?} {scaler:?} {p:?}");
+                }
+            }
+        }
+        let stretched = |src, dst| place(src, dst, Scaler::Stretch).distorts(src);
+        assert!(stretched((1920, 1080), (3840, 1080)));
+        assert!(stretched((1920, 1080), (1920, 1200)));
+        assert!(!stretched((1920, 1080), (1366, 768)));
+    }
 
     #[test]
     fn same_aspect_ratio_is_always_full() {

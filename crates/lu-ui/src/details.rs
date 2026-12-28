@@ -6,7 +6,7 @@ use crate::{
     theme,
 };
 use eframe::egui::{
-    Align, Align2, Button, Color32, ComboBox, FontId, Id, Image, Key, Label, Layout, Rect,
+    Align, Align2, Button, Color32, ComboBox, FontId, Id, Image, Key, Label, Layout, Pos2, Rect,
     RichText, ScrollArea, Sense, Slider, Stroke, StrokeKind, TextEdit, Ui, Vec2,
 };
 use lu_core::{
@@ -108,7 +108,14 @@ impl App {
                 .and_then(|w| w.thumbnail.clone())
                 .and_then(|t| self.thumbnails.get(&t).cloned());
             if let Some(texture) = thumbnail {
+                // One wallpaper across everything: each monitor shows its part of it.
+                let part = if arrangement == Arrangement::Span {
+                    share(b, whole)
+                } else {
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0))
+                };
                 Image::new(&texture)
+                    .uv(part)
                     .maintain_aspect_ratio(false)
                     .corner_radius(4.0)
                     .paint_at(ui, rect);
@@ -360,4 +367,33 @@ fn edit(ui: &mut Ui, property: &mut Property) -> Option<Value> {
         }
     };
     changed.then(|| control.value()).flatten()
+}
+
+/// Which part of a picture across `whole` belongs to `monitor`, 0..1.
+fn share(monitor: lu_core::Rect, whole: lu_core::Rect) -> Rect {
+    let (w, h) = (whole.w.max(1) as f32, whole.h.max(1) as f32);
+    Rect::from_min_size(
+        Pos2::new(
+            (monitor.x - whole.x) as f32 / w,
+            (monitor.y - whole.y) as f32 / h,
+        ),
+        Vec2::new(monitor.w as f32 / w, monitor.h as f32 / h),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn monitors_share_a_picture() {
+        // The second monitor is on the left, Windows gives it negative coordinates.
+        let main = lu_core::Rect::new(0, 0, 1920, 1080);
+        let left = lu_core::Rect::new(-1920, 0, 1920, 1080);
+        let whole = bounding_box([&main, &left]);
+        let part = |x, right| Rect::from_min_max(Pos2::new(x, 0.0), Pos2::new(right, 1.0));
+        assert_eq!(share(left, whole), part(0.0, 0.5));
+        assert_eq!(share(main, whole), part(0.5, 1.0));
+        assert_eq!(share(main, main), part(0.0, 1.0));
+    }
 }
