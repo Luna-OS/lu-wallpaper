@@ -18,6 +18,8 @@ pub mod playback;
 pub mod properties;
 pub mod settings;
 pub mod url;
+#[cfg(windows)]
+pub mod win;
 
 pub use geometry::Rect;
 pub use model::{Monitor, Wallpaper, WallpaperInfo, WallpaperType};

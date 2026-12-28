@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::{
     io::{BufRead, BufReader, Read, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     time::Duration,
 };
@@ -247,6 +247,9 @@ pub fn read_line<T: DeserializeOwned>(input: &mut impl BufRead) -> Result<Option
     Ok(Some(serde_json::from_slice(&line)?))
 }
 
+/// Without this switch the background process opens the window, too.
+pub const BACKGROUND: &str = "--background";
+
 pub struct Client {
     stream: BufReader<Stream>,
 }
@@ -261,28 +264,55 @@ impl Client {
         })
     }
 
-    /// Starts the background process if it is not running yet.
+    /// Starts the background process next to this program if none is running yet.
     pub fn connect_or_start() -> Result<Self> {
         if let Ok(client) = Self::connect() {
             return Ok(client);
         }
-        let program = std::env::current_exe()?
-            .with_file_name(format!("lu-wallpaper{}", std::env::consts::EXE_SUFFIX));
+        let own = std::env::current_exe()?;
+        Self::start(own.parent().unwrap_or(Path::new(".")))
+    }
+
+    /// Starts the background process of this folder.
+    pub fn start(folder: &Path) -> Result<Self> {
+        let program = folder.join(format!("lu-wallpaper{}", std::env::consts::EXE_SUFFIX));
         keep_output_private();
         Command::new(&program)
-            .arg("--background")
+            .arg(BACKGROUND)
+            // Windows does not let anybody delete the current folder of a running program.
+            .current_dir(folder)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
             .with_context(|| program.display().to_string())?;
-        for _ in 0..100 {
+        // Virus scanners take their time with programs that they have never seen before.
+        for _ in 0..400 {
             std::thread::sleep(Duration::from_millis(50));
             if let Ok(client) = Self::connect() {
                 return Ok(client);
             }
         }
         Self::connect()
+    }
+
+    /// Ends the background process if there is one and waits until it no longer answers.
+    pub fn quit_running() -> Result<()> {
+        let Ok(mut client) = Self::connect() else {
+            return Ok(());
+        };
+        client.call(&Request::Quit)?;
+        let gone = (0..100).any(|_| {
+            std::thread::sleep(Duration::from_millis(50));
+            Self::connect().is_err()
+        });
+        if !gone {
+            bail!(tr(
+                "Der Hintergrundprozess reagiert nicht",
+                "The background process does not respond"
+            ));
+        }
+        Ok(())
     }
 
     pub fn request(&mut self, request: &Request) -> Result<Response> {

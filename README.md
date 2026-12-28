@@ -21,12 +21,18 @@ Animierte Desktop-Hintergründe für Windows 10 und 11: Videos, GIFs, Bilder, We
 
 ## Installieren
 
-1. ZIP von den [Releases](https://github.com/Luna-OS/lu-wallpaper/releases) laden und irgendwohin entpacken
-2. `lu-wallpaper.exe` starten
+1. `lu-wallpaper-…-setup.exe` von den [Releases](https://github.com/Luna-OS/lu-wallpaper/releases) laden und starten
+2. *Installieren* klicken und dem Mond beim Aufgehen zusehen
 
-Es läuft ohne Installation und ohne Administratorrechte. Webseiten brauchen die [WebView2-Laufzeit](https://developer.microsoft.com/microsoft-edge/webview2/), die ist bei Windows 11 und aktuellem Windows 10 schon dabei. Die „N“-Editionen von Windows brauchen für Videos das Media Feature Pack. Codecs, die Windows nicht mitbringt (je nach PC HEVC oder AV1), gibt es im Microsoft Store.
+![Installation](docs/setup.webp)
 
-Als **Bildschirmschoner**: Rechtsklick auf `Lu Wallpaper.scr` → *Installieren*. Die Datei muss im Programmordner bleiben.
+Administratorrechte braucht es nicht. Ein Update geht genauso, Wallpaper und Einstellungen bleiben dabei. Entfernt wird das Programm in den Windows-Einstellungen unter *Apps*. Windows warnt beim ersten Start vielleicht, weil die Datei nicht signiert ist: *Weitere Informationen* → *Trotzdem ausführen*.
+
+Wer nichts installieren will, nimmt das ZIP, entpackt es irgendwohin und startet `lu-wallpaper.exe`. Für Skripte: `lu-wallpaper-…-setup.exe --silent`, dazu bei Bedarf `--folder <Ordner>`, `--no-autostart` und `--desktop-icon`.
+
+Webseiten brauchen die [WebView2-Laufzeit](https://developer.microsoft.com/microsoft-edge/webview2/), die ist bei Windows 11 und aktuellem Windows 10 schon dabei. Die „N“-Editionen von Windows brauchen für Videos das Media Feature Pack. Codecs, die Windows nicht mitbringt (je nach PC HEVC oder AV1), gibt es im Microsoft Store.
+
+Als **Bildschirmschoner**: Rechtsklick auf `Lu Wallpaper.scr` im Programmordner → *Installieren*. Die Datei muss dort bleiben. Der Installer legt das Programm nach `%LOCALAPPDATA%\Programs\Lu Wallpaper`.
 
 Einstellungen und Bibliothek liegen in `%LOCALAPPDATA%\Lu Wallpaper`.
 
@@ -79,7 +85,7 @@ Rust ab 1.95 und die Visual Studio Build Tools, dann:
 
 ```powershell
 cargo build --release
-./scripts/package.ps1     # legt alles in dist/lu-wallpaper ab
+./scripts/package.ps1     # legt alles in dist/lu-wallpaper ab und baut daraus dist/lu-wallpaper-setup.exe
 ```
 
 Engine, Kommandozeile und Fenster laufen zum Entwickeln auch unter Linux, dort nur ohne sichtbares Wallpaper.
@@ -88,7 +94,7 @@ Engine, Kommandozeile und Fenster laufen zum Entwickeln auch unter Linux, dort n
 | --- | --- |
 | `crates/lu-core` | Formate, Einstellungen, Pausen-Regeln, Verbindung zwischen den Programmen |
 | `crates/lu-daemon` | Hintergrundprozess `lu-wallpaper.exe`; alles für Windows in `src/windows` |
-| `crates/lu-ui` | Fenster `lu-wallpaper-ui.exe` |
+| `crates/lu-ui` | Fenster `lu-wallpaper-ui.exe`; Installer in `src/setup` |
 | `crates/lu-cli` | Kommandozeile `lu.exe` |
 | `crates/lu-screensaver` | Starter für den Bildschirmschoner |
 

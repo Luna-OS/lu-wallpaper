@@ -234,9 +234,13 @@ try {
     }
 
     # ---- Window -----------------------------------------------------------------------------------
+    # The folder of the program has the same name, its window must not be mistaken for the program.
+    $folder = (New-Item (Join-Path $Output "Lu Wallpaper") -ItemType Directory -Force).FullName
+    Start-Process explorer $folder
+    $title = if (Wait-Until { [Native]::FindWindow("CabinetWClass", "Lu Wallpaper") -ne 0 } 10) { "same title" } else { "other title" }
     Invoke-Lu ui | Out-Null
-    $open = Wait-Until { [Native]::FindWindow([NullString]::Value, "Lu Wallpaper") -ne 0 } 15
-    Check $open "Window opens"
+    $open = Wait-Until { (Get-Process lu-wallpaper-ui -ErrorAction SilentlyContinue).MainWindowTitle -eq "Lu Wallpaper" } 15
+    Check $open "Window opens next to the folder of the program ($title)"
     Start-Sleep -Seconds 3
     (Save-Screen "8-window").Dispose()
     $ui = Get-Process lu-wallpaper-ui -ErrorAction SilentlyContinue
