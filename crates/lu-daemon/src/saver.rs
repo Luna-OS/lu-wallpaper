@@ -49,7 +49,10 @@ impl Saver {
                 }
             })
             .ok();
-        Self { sender: Some(sender), thread }
+        Self {
+            sender: Some(sender),
+            thread,
+        }
     }
 
     /// `None` deletes the file.

@@ -21,7 +21,9 @@ pub fn normalize(input: &str) -> Option<String> {
     let valid = !host.is_empty()
         && !url.contains(char::is_whitespace)
         && (host.contains('.') || host == "localhost")
-        && host.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '-'));
+        && host
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '.' | '-'));
     valid.then_some(url)
 }
 
@@ -41,12 +43,17 @@ pub fn host(url: &str) -> &str {
 fn is_id(id: &str, len: Option<usize>) -> bool {
     !id.is_empty()
         && len.is_none_or(|l| id.len() == l)
-        && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
 }
 
 pub fn classify(url: &str) -> WebContent {
     let host = host(url).to_ascii_lowercase();
-    let host = host.strip_prefix("www.").or(host.strip_prefix("m.")).unwrap_or(&host);
+    let host = host
+        .strip_prefix("www.")
+        .or(host.strip_prefix("m."))
+        .unwrap_or(&host);
     let (path, query) = {
         let tail = split(url).1.split('#').next().unwrap_or_default();
         tail.split_once('?').unwrap_or((tail, ""))
@@ -101,9 +108,22 @@ mod tests {
 
     #[test]
     fn normalizes() {
-        assert_eq!(normalize(" example.org/a ").as_deref(), Some("https://example.org/a"));
-        assert_eq!(normalize("http://localhost:80/").as_deref(), Some("http://localhost:80/"));
-        for bad in ["", "file:///c:/x", "javascript:alert(1)", "foo", "a b.de", "https://"] {
+        assert_eq!(
+            normalize(" example.org/a ").as_deref(),
+            Some("https://example.org/a")
+        );
+        assert_eq!(
+            normalize("http://localhost:80/").as_deref(),
+            Some("http://localhost:80/")
+        );
+        for bad in [
+            "",
+            "file:///c:/x",
+            "javascript:alert(1)",
+            "foo",
+            "a b.de",
+            "https://",
+        ] {
             assert_eq!(normalize(bad), None, "{bad}");
         }
     }

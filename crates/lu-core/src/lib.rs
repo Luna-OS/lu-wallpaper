@@ -1,7 +1,6 @@
 //! Platform independent parts of Lu Wallpaper.
 //!
-//! Everything in here is plain logic without a single OS call besides file access, so it can be
-//! tested on any machine. The Windows specific code lives in the `lu-daemon` crate.
+//! Everything in here is plain logic, so it can be tested on any machine. The Windows specific code lives in the `lu-daemon` crate.
 
 pub mod audio;
 pub mod color;

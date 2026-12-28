@@ -72,7 +72,12 @@ impl Analyzer {
         }
         self.silent = false;
         let (new, old) = self.samples.split_at(self.position);
-        for ((out, sample), w) in self.input.iter_mut().zip(old.iter().chain(new)).zip(&self.window) {
+        for ((out, sample), w) in self
+            .input
+            .iter_mut()
+            .zip(old.iter().chain(new))
+            .zip(&self.window)
+        {
             *out = sample * w;
         }
         // Only fails for wrong buffer sizes, which come from the plan itself.
@@ -115,7 +120,9 @@ mod tests {
             a.push(&tone(rate, 440.0, 0.5), 2);
             a.analyze();
             let bins = a.analyze().unwrap();
-            let peak = (0..BINS).max_by(|&x, &y| bins[x].total_cmp(&bins[y])).unwrap();
+            let peak = (0..BINS)
+                .max_by(|&x, &y| bins[x].total_cmp(&bins[y]))
+                .unwrap();
             assert!((22..=23).contains(&peak), "{rate} Hz: bin {peak}");
             assert!(bins[60] < bins[peak] / 100.0);
         }

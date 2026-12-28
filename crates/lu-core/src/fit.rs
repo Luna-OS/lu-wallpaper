@@ -18,11 +18,18 @@ pub enum Scaler {
 }
 
 impl Scaler {
-    pub const ALL: [Scaler; 4] = [Scaler::None, Scaler::Stretch, Scaler::Contain, Scaler::Cover];
+    pub const ALL: [Scaler; 4] = [
+        Scaler::None,
+        Scaler::Stretch,
+        Scaler::Contain,
+        Scaler::Cover,
+    ];
 
     /// Index used by the `scalerDropdown` control of Lively.
     pub fn from_index(index: i64) -> Option<Scaler> {
-        usize::try_from(index).ok().and_then(|i| Self::ALL.get(i).copied())
+        usize::try_from(index)
+            .ok()
+            .and_then(|i| Self::ALL.get(i).copied())
     }
 
     pub fn label(self) -> &'static str {
@@ -73,7 +80,12 @@ pub fn place(src: (u32, u32), dst: (u32, u32), scaler: Scaler) -> Placement {
         let scaled = s * scale;
         let visible = (d / scaled).min(1.0);
         let size = scaled.min(d).round().max(1.0);
-        ((1.0 - visible) / 2.0, (1.0 + visible) / 2.0, ((d - size) / 2.0).floor(), size)
+        (
+            (1.0 - visible) / 2.0,
+            (1.0 + visible) / 2.0,
+            ((d - size) / 2.0).floor(),
+            size,
+        )
     };
     let (left, right, x, w) = axis(sw, dw);
     let (top, bottom, y, h) = axis(sh, dh);
@@ -117,7 +129,10 @@ mod tests {
 
     #[test]
     fn none_centres_small_and_crops_large() {
-        assert_eq!(place((100, 50), (200, 200), Scaler::None).dst, Rect::new(50, 75, 100, 50));
+        assert_eq!(
+            place((100, 50), (200, 200), Scaler::None).dst,
+            Rect::new(50, 75, 100, 50)
+        );
         let p = place((400, 200), (200, 200), Scaler::None);
         assert_eq!(p.dst, Rect::new(0, 0, 200, 200));
         assert_eq!((p.left, p.right), (0.25, 0.75));

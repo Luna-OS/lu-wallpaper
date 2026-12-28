@@ -16,7 +16,12 @@ impl Rect {
     }
 
     pub const fn from_ltrb(left: i32, top: i32, right: i32, bottom: i32) -> Self {
-        Self { x: left, y: top, w: right - left, h: bottom - top }
+        Self {
+            x: left,
+            y: top,
+            w: right - left,
+            h: bottom - top,
+        }
     }
 
     pub const fn right(&self) -> i32 {
@@ -32,7 +37,11 @@ impl Rect {
     }
 
     pub const fn area(&self) -> i64 {
-        if self.is_empty() { 0 } else { self.w as i64 * self.h as i64 }
+        if self.is_empty() {
+            0
+        } else {
+            self.w as i64 * self.h as i64
+        }
     }
 
     pub const fn contains(&self, x: i32, y: i32) -> bool {
@@ -107,8 +116,7 @@ pub fn uncovered_area(target: Rect, windows: &[Rect]) -> i64 {
 
 /// True if at most `tolerance` (0.0 - 1.0) of `target` is still visible.
 pub fn is_covered(target: Rect, windows: &[Rect], tolerance: f64) -> bool {
-    !target.is_empty()
-        && uncovered_area(target, windows) as f64 <= target.area() as f64 * tolerance
+    !target.is_empty() && uncovered_area(target, windows) as f64 <= target.area() as f64 * tolerance
 }
 
 #[cfg(test)]
@@ -144,7 +152,10 @@ mod tests {
 
     #[test]
     fn hole_in_the_middle_leaves_a_frame() {
-        assert_eq!(uncovered_area(Rect::new(0, 0, 10, 10), &[Rect::new(3, 3, 4, 4)]), 100 - 16);
+        assert_eq!(
+            uncovered_area(Rect::new(0, 0, 10, 10), &[Rect::new(3, 3, 4, 4)]),
+            100 - 16
+        );
     }
 
     #[test]

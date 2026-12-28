@@ -157,7 +157,13 @@ mod tests {
     #[test]
     fn unknown_and_missing_fields_are_fine() {
         let s: Settings = serde_json::from_str(r#"{"volume": 10, "from_the_future": 1}"#).unwrap();
-        assert_eq!(s, Settings { volume: 10, ..Default::default() });
+        assert_eq!(
+            s,
+            Settings {
+                volume: 10,
+                ..Default::default()
+            }
+        );
     }
 
     #[test]

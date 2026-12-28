@@ -30,16 +30,38 @@ pub struct Property {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Control {
-    Slider { value: f64, min: f64, max: f64, step: f64 },
-    Text { value: String },
+    Slider {
+        value: f64,
+        min: f64,
+        max: f64,
+        step: f64,
+    },
+    Text {
+        value: String,
+    },
     /// The value is the index of the item.
-    Dropdown { value: i64, items: Vec<String> },
+    Dropdown {
+        value: i64,
+        items: Vec<String>,
+    },
     /// The value is a file name inside of `folder`, `None` if nothing is selected.
-    FolderDropdown { value: Option<String>, folder: String, items: Vec<String> },
-    Color { value: String },
-    Checkbox { value: bool },
-    Button { value: String },
-    Label { value: String },
+    FolderDropdown {
+        value: Option<String>,
+        folder: String,
+        items: Vec<String>,
+    },
+    Color {
+        value: String,
+    },
+    Checkbox {
+        value: bool,
+    },
+    Button {
+        value: String,
+    },
+    Label {
+        value: String,
+    },
 }
 
 impl Control {
@@ -58,7 +80,11 @@ impl Control {
     /// Value for `livelyPropertyListener`. Folder dropdowns pass the path relative to the page.
     pub fn script_value(&self) -> Option<Value> {
         match self {
-            Self::FolderDropdown { value: Some(file), folder, items } if items.contains(file) => {
+            Self::FolderDropdown {
+                value: Some(file),
+                folder,
+                items,
+            } if items.contains(file) => {
                 Some(format!("{}/{file}", folder.trim_end_matches(['/', '\\'])).into())
             }
             Self::FolderDropdown { .. } => Some(Value::Null),
@@ -69,16 +95,20 @@ impl Control {
     /// Takes over a new value, forced into the allowed range.
     pub fn set(&mut self, new: &Value) -> Result<()> {
         match self {
-            Self::Slider { value, min, max, .. } => {
+            Self::Slider {
+                value, min, max, ..
+            } => {
                 let v = as_number(new).context(tr("Zahl erwartet", "Number expected"))?;
                 *value = v.clamp(min.min(*max), max.max(*min));
             }
-            Self::Text { value } => *value = as_text(new).context(tr("Text erwartet", "Text expected"))?,
+            Self::Text { value } => {
+                *value = as_text(new).context(tr("Text erwartet", "Text expected"))?
+            }
             Self::Color { value } => {
                 let text = as_text(new).context(expected_colour())?;
                 let hex = text.strip_prefix('#').unwrap_or(&text);
-                let valid = matches!(hex.len(), 3 | 6 | 8)
-                    && hex.chars().all(|c| c.is_ascii_hexdigit());
+                let valid =
+                    matches!(hex.len(), 3 | 6 | 8) && hex.chars().all(|c| c.is_ascii_hexdigit());
                 if !valid {
                     bail!(expected_colour());
                 }
@@ -87,7 +117,12 @@ impl Control {
             Self::Dropdown { value, items } => {
                 let index = as_number(new)
                     .map(|n| n as i64)
-                    .or_else(|| items.iter().position(|i| Some(i.as_str()) == new.as_str()).map(|i| i as i64))
+                    .or_else(|| {
+                        items
+                            .iter()
+                            .position(|i| Some(i.as_str()) == new.as_str())
+                            .map(|i| i as i64)
+                    })
                     .context(tr("Eintrag nicht gefunden", "No such item"))?;
                 *value = index.clamp(0, (items.len() as i64 - 1).max(0));
             }
@@ -95,7 +130,8 @@ impl Control {
                 *value = match new {
                     Value::Null => None,
                     other => {
-                        let file = as_text(other).context(tr("Dateiname erwartet", "File name expected"))?;
+                        let file = as_text(other)
+                            .context(tr("Dateiname erwartet", "File name expected"))?;
                         if !items.contains(&file) {
                             bail!("{}: {file}", tr("Datei nicht gefunden", "File not found"));
                         }
@@ -113,7 +149,10 @@ impl Control {
             }
             // Pressing a button carries no value.
             Self::Button { .. } => {}
-            Self::Label { .. } => bail!(tr("Beschriftungen haben keinen Wert", "Labels have no value")),
+            Self::Label { .. } => bail!(tr(
+                "Beschriftungen haben keinen Wert",
+                "Labels have no value"
+            )),
         }
         Ok(())
     }
@@ -125,7 +164,11 @@ fn expected_colour() -> &'static str {
 
 /// Whole numbers are written without a fraction, pages compare them with `==`.
 fn number(value: f64) -> Value {
-    if value.fract() == 0.0 && value.abs() < 1e15 { (value as i64).into() } else { value.into() }
+    if value.fract() == 0.0 && value.abs() < 1e15 {
+        (value as i64).into()
+    } else {
+        value.into()
+    }
 }
 
 fn as_number(value: &Value) -> Option<f64> {
@@ -180,10 +223,14 @@ fn from_file(path: &Path, lang: &str) -> Result<Vec<Property>> {
         bail!("{}: not an object", path.display());
     };
     let folder = path.parent().unwrap_or(Path::new(""));
-    let localized = json::read_value(&folder.join(LOCALIZATION_FILE)).ok().and_then(|v| {
-        let languages = json::lowercase_keys(v).get_mut("languages")?.take();
-        json::lowercase_keys(languages).get_mut(lang).map(Value::take)
-    });
+    let localized = json::read_value(&folder.join(LOCALIZATION_FILE))
+        .ok()
+        .and_then(|v| {
+            let languages = json::lowercase_keys(v).get_mut("languages")?.take();
+            json::lowercase_keys(languages)
+                .get_mut(lang)
+                .map(Value::take)
+        });
     Ok(map
         .into_iter()
         .filter_map(|(name, value)| {
@@ -219,20 +266,28 @@ fn parse(name: String, value: Value, loc: Option<&Value>, folder: &Path) -> Resu
                 step: num("step").filter(|s| *s > 0.0).unwrap_or(1.0),
             }
         }
-        "textbox" => Control::Text { value: text("value").unwrap_or_default() },
+        "textbox" => Control::Text {
+            value: text("value").unwrap_or_default(),
+        },
         "dropdown" | "scalerdropdown" => {
             let mut items: Vec<String> = value
                 .get("items")
                 .and_then(Value::as_array)
                 .map(|a| a.iter().filter_map(as_text).collect())
                 .unwrap_or_default();
-            let translations = loc.as_ref().and_then(|l| l.get("items")).and_then(Value::as_array);
+            let translations = loc
+                .as_ref()
+                .and_then(|l| l.get("items"))
+                .and_then(Value::as_array);
             for (item, new) in items.iter_mut().zip(translations.into_iter().flatten()) {
                 if let Some(new) = as_text(new) {
                     *item = new;
                 }
             }
-            Control::Dropdown { value: num("value").unwrap_or(0.0) as i64, items }
+            Control::Dropdown {
+                value: num("value").unwrap_or(0.0) as i64,
+                items,
+            }
         }
         "folderdropdown" => {
             let sub = text("folder").unwrap_or_default();
@@ -243,12 +298,18 @@ fn parse(name: String, value: Value, loc: Option<&Value>, folder: &Path) -> Resu
                 folder: sub,
             }
         }
-        "color" => Control::Color { value: text("value").unwrap_or_else(|| "#000000".into()) },
-        "checkbox" => {
-            Control::Checkbox { value: value.get("value").and_then(Value::as_bool).unwrap_or(false) }
-        }
-        "button" => Control::Button { value: translated("value").unwrap_or_default() },
-        "label" => Control::Label { value: translated("value").unwrap_or_default() },
+        "color" => Control::Color {
+            value: text("value").unwrap_or_else(|| "#000000".into()),
+        },
+        "checkbox" => Control::Checkbox {
+            value: value.get("value").and_then(Value::as_bool).unwrap_or(false),
+        },
+        "button" => Control::Button {
+            value: translated("value").unwrap_or_default(),
+        },
+        "label" => Control::Label {
+            value: translated("value").unwrap_or_default(),
+        },
         other => bail!("{name}: unknown type {other}"),
     };
     Ok(Property {
@@ -269,7 +330,9 @@ fn list_files(root: &Path, sub: &str, filter: &str) -> Vec<String> {
         let name = name.to_lowercase();
         extensions.is_empty() || extensions.iter().any(|e| e == ".*" || name.ends_with(e))
     };
-    let Some(Ok(dir)) = join_inside(root, sub).map(fs::read_dir) else { return Vec::new() };
+    let Some(Ok(dir)) = join_inside(root, sub).map(fs::read_dir) else {
+        return Vec::new();
+    };
     let mut files: Vec<String> = dir
         .flatten()
         .filter(|e| e.path().is_file())
@@ -288,7 +351,16 @@ fn media_controls(kind: WallpaperType, scaler: Scaler) -> Vec<Property> {
         control,
     };
     let colour = |name, text| {
-        property(name, text, Control::Slider { value: 0.0, min: -100.0, max: 100.0, step: 1.0 })
+        property(
+            name,
+            text,
+            Control::Slider {
+                value: 0.0,
+                min: -100.0,
+                max: 100.0,
+                step: 1.0,
+            },
+        )
     };
     let mut list = vec![
         property(
@@ -309,11 +381,20 @@ fn media_controls(kind: WallpaperType, scaler: Scaler) -> Vec<Property> {
         list.push(property(
             "speed",
             tr("Geschwindigkeit", "Speed"),
-            Control::Slider { value: 1.0, min: 0.25, max: 4.0, step: 0.05 },
+            Control::Slider {
+                value: 1.0,
+                min: 0.25,
+                max: 4.0,
+                step: 0.05,
+            },
         ));
     }
     if kind == WallpaperType::Video {
-        list.push(property("mute", tr("Stumm", "Mute"), Control::Checkbox { value: false }));
+        list.push(property(
+            "mute",
+            tr("Stumm", "Mute"),
+            Control::Checkbox { value: false },
+        ));
     }
     list
 }
@@ -329,7 +410,12 @@ pub struct MediaOptions {
 
 impl MediaOptions {
     pub fn from_properties(properties: &[Property]) -> Self {
-        let find = |name: &str| properties.iter().find(|p| p.name == name).map(|p| &p.control);
+        let find = |name: &str| {
+            properties
+                .iter()
+                .find(|p| p.name == name)
+                .map(|p| &p.control)
+        };
         let slider = |name: &str, default: f64| match find(name) {
             Some(Control::Slider { value, .. }) => *value,
             _ => default,
@@ -361,7 +447,10 @@ mod tests {
 
     fn web_wallpaper(dir: &Path, properties: &str) -> Wallpaper {
         fs::write(dir.join(PROPERTIES_FILE), properties).unwrap();
-        let info = WallpaperInfo { file_name: "index.html".into(), ..Default::default() };
+        let info = WallpaperInfo {
+            file_name: "index.html".into(),
+            ..Default::default()
+        };
         Wallpaper::from_info(dir, "x".into(), false, info).unwrap()
     }
 
@@ -388,13 +477,28 @@ mod tests {
         );
         let list = load(&w, &Values::new(), Scaler::Cover);
         let names: Vec<_> = list.iter().map(|p| p.name.as_str()).collect();
-        assert_eq!(names, ["speed", "name", "mode", "pic", "tint", "on", "go", "info"]);
-        let values: Vec<_> = list.iter().filter_map(|p| p.control.script_value()).collect();
+        assert_eq!(
+            names,
+            ["speed", "name", "mode", "pic", "tint", "on", "go", "info"]
+        );
+        let values: Vec<_> = list
+            .iter()
+            .filter_map(|p| p.control.script_value())
+            .collect();
         assert_eq!(
             values,
-            [json!(5), json!("hi"), json!(1), json!("img/a.jpg"), json!("#ff0000"), json!(true)]
+            [
+                json!(5),
+                json!("hi"),
+                json!(1),
+                json!("img/a.jpg"),
+                json!("#ff0000"),
+                json!(true)
+            ]
         );
-        let Control::FolderDropdown { items, .. } = &list[3].control else { panic!() };
+        let Control::FolderDropdown { items, .. } = &list[3].control else {
+            panic!()
+        };
         assert_eq!(items, &["a.jpg", "b.PNG"]);
     }
 
@@ -424,9 +528,17 @@ mod tests {
             dir.path(),
             r#"{"m": {"type": "dropdown", "text": "Mode", "value": 0, "items": ["one", "two"]}}"#,
         );
-        let p = from_file(&w.folder.join(PROPERTIES_FILE), "de").unwrap().remove(0);
+        let p = from_file(&w.folder.join(PROPERTIES_FILE), "de")
+            .unwrap()
+            .remove(0);
         assert_eq!(p.text, "Modus");
-        assert_eq!(p.control, Control::Dropdown { value: 0, items: vec!["eins".into(), "two".into()] });
+        assert_eq!(
+            p.control,
+            Control::Dropdown {
+                value: 0,
+                items: vec!["eins".into(), "two".into()]
+            }
+        );
     }
 
     #[test]
@@ -443,12 +555,18 @@ mod tests {
         let saved = json!({"speed": 2, "mute": true, "hue": -30});
         let list = load(&w, saved.as_object().unwrap(), Scaler::Cover);
         let options = MediaOptions::from_properties(&list);
-        assert_eq!((options.speed, options.mute, options.color.hue), (2.0, true, -30.0));
+        assert_eq!(
+            (options.speed, options.mute, options.color.hue),
+            (2.0, true, -30.0)
+        );
     }
 
     #[test]
     fn dropdown_accepts_the_name() {
-        let mut c = Control::Dropdown { value: 0, items: vec!["a".into(), "b".into()] };
+        let mut c = Control::Dropdown {
+            value: 0,
+            items: vec!["a".into(), "b".into()],
+        };
         c.set(&json!("b")).unwrap();
         assert_eq!(c.value(), Some(json!(1)));
         assert!(c.set(&json!("z")).is_err());

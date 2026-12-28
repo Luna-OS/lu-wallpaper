@@ -70,6 +70,7 @@ struct Running {
     playback: Vec<Playback>,
     volume: u8,
     interactive: bool,
+    ready: bool,
 }
 
 pub struct Engine<P: Platform> {
@@ -126,6 +127,10 @@ impl<P: Platform> Engine<P> {
 
     pub fn wants_to_quit(&self) -> bool {
         self.quit
+    }
+
+    pub fn has_wallpapers(&self) -> bool {
+        !self.running.is_empty()
     }
 
     pub fn handle(&mut self, message: Message) {
@@ -188,12 +193,20 @@ impl<P: Platform> Engine<P> {
     fn request(&mut self, request: Request, reply: Reply) -> Option<(Response, Reply)> {
         let result = match request {
             Request::GetState | Request::Subscribe => return Some((self.state_response(), reply)),
-            Request::Import { path, allow_programs } => {
+            Request::Import {
+                path,
+                allow_programs,
+            } => {
                 let known = std::path::absolute(&path)
                     .ok()
                     .and_then(|p| self.library.find_source(&p.to_string_lossy()));
                 if let Some(known) = known {
-                    return Some((Response::Added { id: known.id.clone() }, reply));
+                    return Some((
+                        Response::Added {
+                            id: known.id.clone(),
+                        },
+                        reply,
+                    ));
                 }
                 let (root, thumbnailer) =
                     (self.library.root().to_owned(), self.platform.thumbnailer());
@@ -249,9 +262,11 @@ impl<P: Platform> Engine<P> {
                     reply,
                 ));
             }
-            Request::SetProperties { id, monitor, values } => {
-                self.set_properties(&id, monitor, Some(values))
-            }
+            Request::SetProperties {
+                id,
+                monitor,
+                values,
+            } => self.set_properties(&id, monitor, Some(values)),
             Request::ResetProperties { id, monitor } => self.set_properties(&id, monitor, None),
             Request::SetActiveProperties { monitor, values } => {
                 self.set_active_properties(monitor, values)
@@ -260,12 +275,18 @@ impl<P: Platform> Engine<P> {
             Request::CloseWallpaper { monitor } => self.close_wallpaper(monitor),
             Request::Delete { id } => self.delete(&id),
             Request::Seek { monitor, position } => self.running_on(monitor).and_then(|r| {
-                r.player.as_mut().ok_or_else(nothing_running)?.seek(position)
+                r.player
+                    .as_mut()
+                    .ok_or_else(nothing_running)?
+                    .seek(position)
             }),
             Request::PatchSettings { patch } => self.patch_settings(patch),
             Request::SetVolume { volume } => {
                 let volume = volume.apply(f64::from(self.settings.volume)).round() as u8;
-                self.change_settings(Settings { volume, ..self.settings.clone() })
+                self.change_settings(Settings {
+                    volume,
+                    ..self.settings.clone()
+                })
             }
             Request::SetPaused { paused } => {
                 self.paused = paused.unwrap_or(!self.paused);
@@ -308,6 +329,7 @@ impl<P: Platform> Engine<P> {
                         id: r.slot.id.clone(),
                         monitors: r.slot.monitors.clone(),
                         playback: r.playback.iter().max().copied().unwrap_or(Playback::Hidden),
+                        ready: r.ready,
                         error: r.error.clone(),
                     })
                     .collect(),
@@ -327,16 +349,24 @@ impl<P: Platform> Engine<P> {
     }
 
     fn primary(&self) -> Option<&Monitor> {
-        self.monitors.iter().find(|m| m.primary).or(self.monitors.first())
+        self.monitors
+            .iter()
+            .find(|m| m.primary)
+            .or(self.monitors.first())
     }
 
     /// Resolves the number of a monitor. `None` stays `None`.
     fn monitor_id(&self, number: Option<usize>) -> Result<Option<String>> {
-        let Some(number) = number else { return Ok(None) };
+        let Some(number) = number else {
+            return Ok(None);
+        };
         let monitor = self.monitors.iter().find(|m| m.index == number);
-        monitor
-            .map(|m| Some(m.id.clone()))
-            .with_context(|| format!("{} {number}", tr("Es gibt keinen Monitor", "There is no monitor")))
+        monitor.map(|m| Some(m.id.clone())).with_context(|| {
+            format!(
+                "{} {number}",
+                tr("Es gibt keinen Monitor", "There is no monitor")
+            )
+        })
     }
 
     fn running_on(&mut self, number: Option<usize>) -> Result<&mut Running> {
@@ -376,7 +406,8 @@ impl<P: Platform> Engine<P> {
             }
         }
         // Choosing a wallpaper that failed is a retry.
-        self.running.retain(|r| r.slot.id != id || r.error.is_none());
+        self.running
+            .retain(|r| r.slot.id != id || r.error.is_none());
         self.save_layout();
         self.reconcile();
         Ok(())
@@ -384,10 +415,16 @@ impl<P: Platform> Engine<P> {
 
     /// Programs are left out, nobody expects a game to start by chance.
     fn random(&self) -> Result<String> {
-        let all: Vec<&Wallpaper> =
-            self.library.wallpapers().iter().filter(|w| !w.kind.is_program()).collect();
-        let fresh: Vec<&&Wallpaper> =
-            all.iter().filter(|w| !self.running.iter().any(|r| r.slot.id == w.id)).collect();
+        let all: Vec<&Wallpaper> = self
+            .library
+            .wallpapers()
+            .iter()
+            .filter(|w| !w.kind.is_program())
+            .collect();
+        let fresh: Vec<&&Wallpaper> = all
+            .iter()
+            .filter(|w| !self.running.iter().any(|r| r.slot.id == w.id))
+            .collect();
         let pick = |len: usize| RandomState::new().hash_one(self.next_key) as usize % len;
         match (fresh.len(), all.len()) {
             (0, 0) => bail!(tr("Die Bibliothek ist leer", "The library is empty")),
@@ -430,11 +467,17 @@ impl<P: Platform> Engine<P> {
     }
 
     fn save_layout(&self) {
-        self.saver.save(self.paths.layout(), serde_json::to_value(&self.layout).ok());
+        self.saver
+            .save(self.paths.layout(), serde_json::to_value(&self.layout).ok());
     }
 
     fn wanted(&self) -> Vec<Slot> {
-        let all = || self.monitors.iter().map(|m| m.id.clone()).collect::<Vec<_>>();
+        let all = || {
+            self.monitors
+                .iter()
+                .map(|m| m.id.clone())
+                .collect::<Vec<_>>()
+        };
         let single = |m: &Monitor, id: &String| Slot {
             id: id.clone(),
             monitors: vec![m.id.clone()],
@@ -493,7 +536,12 @@ impl<P: Platform> Engine<P> {
         }
         for old in old {
             let successor = self.running.iter().find(|new| {
-                new.player.is_some() && new.slot.monitors.iter().any(|m| old.slot.monitors.contains(m))
+                new.player.is_some()
+                    && new
+                        .slot
+                        .monitors
+                        .iter()
+                        .any(|m| old.slot.monitors.contains(m))
             });
             if let Some(successor) = successor {
                 self.retiring.push((successor.key, old));
@@ -521,21 +569,30 @@ impl<P: Platform> Engine<P> {
             // Silent until `apply_playback` decides who is audible.
             volume: 0,
             interactive: false,
+            ready: false,
         };
-        let result = self.wallpaper(&running.slot.id).cloned().and_then(|wallpaper| {
-            running.interactive = !wallpaper.kind.is_media();
-            let properties =
-                self.properties(&wallpaper, running.slot.monitors.first().map(String::as_str));
-            log::info!("starting {} ({:?})", wallpaper.id, wallpaper.kind);
-            self.platform.open(PlayerSpec {
-                wallpaper,
-                surfaces: running.slot.surfaces.clone(),
-                properties,
-                volume: running.volume,
-                hardware_decoding: self.settings.hardware_decoding,
-                events: PlayerEvents { mailbox: self.mailbox.clone(), key },
-            })
-        });
+        let result = self
+            .wallpaper(&running.slot.id)
+            .cloned()
+            .and_then(|wallpaper| {
+                running.interactive = !wallpaper.kind.is_media();
+                let properties = self.properties(
+                    &wallpaper,
+                    running.slot.monitors.first().map(String::as_str),
+                );
+                log::info!("starting {} ({:?})", wallpaper.id, wallpaper.kind);
+                self.platform.open(PlayerSpec {
+                    wallpaper,
+                    surfaces: running.slot.surfaces.clone(),
+                    properties,
+                    volume: running.volume,
+                    hardware_decoding: self.settings.hardware_decoding,
+                    events: PlayerEvents {
+                        mailbox: self.mailbox.clone(),
+                        key,
+                    },
+                })
+            });
         match result {
             Ok(player) => running.player = Some(player),
             Err(e) => {
@@ -548,14 +605,19 @@ impl<P: Platform> Engine<P> {
 
     fn player_event(&mut self, key: u64, event: PlayerEvent) {
         self.retiring.retain(|(successor, _)| *successor != key);
-        if let PlayerEvent::Failed(message) = event
-            && let Some(running) = self.running.iter_mut().find(|r| r.key == key)
-        {
-            log::error!("{}: {message}", running.slot.id);
-            running.player = None;
-            running.error = Some(message);
-            self.dirty = true;
-            self.update_platform();
+        let Some(running) = self.running.iter_mut().find(|r| r.key == key) else {
+            return;
+        };
+        self.dirty = true;
+        match event {
+            PlayerEvent::Ready => running.ready = true,
+            PlayerEvent::Failed(message) => {
+                log::error!("{}: {message}", running.slot.id);
+                running.player = None;
+                running.ready = false;
+                running.error = Some(message);
+                self.update_platform();
+            }
         }
     }
 
@@ -575,10 +637,21 @@ impl<P: Platform> Engine<P> {
                 on.iter().map(|d| d.playback).collect()
             } else {
                 // One surface across several monitors runs as long as any of them is free.
-                vec![on.iter().map(|d| d.playback).max().unwrap_or(Playback::Hidden)]
+                vec![
+                    on.iter()
+                        .map(|d| d.playback)
+                        .max()
+                        .unwrap_or(Playback::Hidden),
+                ]
             };
-            let volume = if on.iter().any(|d| d.audible) { self.settings.volume } else { 0 };
-            let Some(player) = &mut running.player else { continue };
+            let volume = if on.iter().any(|d| d.audible) {
+                self.settings.volume
+            } else {
+                0
+            };
+            let Some(player) = &mut running.player else {
+                continue;
+            };
             if states != running.playback {
                 player.set_playback(&states);
                 running.playback = states;
@@ -596,7 +669,11 @@ impl<P: Platform> Engine<P> {
         let interactive = self.running.iter().any(|r| {
             r.interactive && r.player.is_some() && r.playback.contains(&Playback::Playing)
         });
-        self.platform.update(&View { settings: &self.settings, paused: self.paused, interactive });
+        self.platform.update(&View {
+            settings: &self.settings,
+            paused: self.paused,
+            interactive,
+        });
     }
 
     // ---- Properties --------------------------------------------------------------------------
@@ -607,11 +684,16 @@ impl<P: Platform> Engine<P> {
             Arrangement::Span => "span".to_owned(),
             Arrangement::Duplicate => "duplicate".to_owned(),
             Arrangement::Per => {
-                let monitor = monitor.or(self.primary().map(|m| m.id.as_str())).unwrap_or_default();
+                let monitor = monitor
+                    .or(self.primary().map(|m| m.id.as_str()))
+                    .unwrap_or_default();
                 format!("{:016x}", stable_hash(monitor))
             }
         };
-        self.paths.properties().join(file_name(id)).join(name + ".json")
+        self.paths
+            .properties()
+            .join(file_name(id))
+            .join(name + ".json")
     }
 
     fn saved_values(&self, file: &PathBuf) -> Values {
@@ -648,9 +730,13 @@ impl<P: Platform> Engine<P> {
             match &new {
                 Some(new) => {
                     for (name, value) in new {
-                        let property = before.iter().find(|p| p.name == *name).with_context(|| {
-                            format!("{}: {name}", tr("Unbekannte Eigenschaft", "Unknown property"))
-                        })?;
+                        let property =
+                            before.iter().find(|p| p.name == *name).with_context(|| {
+                                format!(
+                                    "{}: {name}",
+                                    tr("Unbekannte Eigenschaft", "Unknown property")
+                                )
+                            })?;
                         let mut control = property.control.clone();
                         control.set(value).with_context(|| name.clone())?;
                         if let Some(value) = control.value() {
@@ -709,12 +795,14 @@ impl<P: Platform> Engine<P> {
     // ---- Settings ----------------------------------------------------------------------------
 
     fn patch_settings(&mut self, patch: Value) -> Result<()> {
-        let Value::Object(patch) = patch else { bail!("patch is not an object") };
+        let Value::Object(patch) = patch else {
+            bail!("patch is not an object")
+        };
         let mut value = serde_json::to_value(&self.settings)?;
         for (key, new) in patch {
-            let slot = value
-                .get_mut(&key)
-                .with_context(|| format!("{}: {key}", tr("Unbekannte Einstellung", "Unknown setting")))?;
+            let slot = value.get_mut(&key).with_context(|| {
+                format!("{}: {key}", tr("Unbekannte Einstellung", "Unknown setting"))
+            })?;
             *slot = new;
         }
         self.change_settings(serde_json::from_value(value)?)
@@ -730,13 +818,19 @@ impl<P: Platform> Engine<P> {
         }
         let old = std::mem::replace(&mut self.settings, new);
         self.dirty = true;
-        self.saver.save(self.paths.settings(), serde_json::to_value(&self.settings).ok());
+        self.saver.save(
+            self.paths.settings(),
+            serde_json::to_value(&self.settings).ok(),
+        );
 
         if old.language != self.settings.language {
-            i18n::set_language(self.settings.language, &crate::system_locale());
+            i18n::set_language(self.settings.language);
         }
         if (&old.library_dir, old.show_lively_library)
-            != (&self.settings.library_dir, self.settings.show_lively_library)
+            != (
+                &self.settings.library_dir,
+                self.settings.show_lively_library,
+            )
         {
             self.library = open_library(&self.paths, &self.settings);
         }
@@ -746,7 +840,8 @@ impl<P: Platform> Engine<P> {
         if old.hardware_decoding != self.settings.hardware_decoding {
             // Only takes effect when a video is opened.
             let library = &self.library;
-            self.running.retain(|r| library.get(&r.slot.id).is_none_or(|w| !w.kind.is_media()));
+            self.running
+                .retain(|r| library.get(&r.slot.id).is_none_or(|w| !w.kind.is_media()));
         }
         self.reconcile();
         if old.scaler != self.settings.scaler {
@@ -783,7 +878,10 @@ impl<P: Platform> Engine<P> {
             .enumerate()
             .filter_map(|(i, r)| {
                 let wallpaper = self.library.get(&r.slot.id).filter(|w| w.kind.is_media())?;
-                Some((i, self.properties(wallpaper, r.slot.monitors.first().map(String::as_str))))
+                Some((
+                    i,
+                    self.properties(wallpaper, r.slot.monitors.first().map(String::as_str)),
+                ))
             })
             .collect();
         for (i, properties) in updates {
@@ -795,22 +893,39 @@ impl<P: Platform> Engine<P> {
 }
 
 fn open_library(paths: &Paths, settings: &Settings) -> Library {
-    let root = settings.library_dir.clone().unwrap_or_else(|| paths.library());
-    let lively = settings.show_lively_library.then(Paths::lively_library).flatten();
+    let root = settings
+        .library_dir
+        .clone()
+        .unwrap_or_else(|| paths.library());
+    let lively = settings
+        .show_lively_library
+        .then(Paths::lively_library)
+        .flatten();
     Library::open(root, lively)
 }
 
 fn nothing_running() -> anyhow::Error {
-    anyhow!(tr("Dort läuft kein Wallpaper", "No wallpaper is running there"))
+    anyhow!(tr(
+        "Dort läuft kein Wallpaper",
+        "No wallpaper is running there"
+    ))
 }
 
 /// Ids can contain a colon, which is not allowed in Windows file names.
 fn file_name(id: &str) -> String {
-    id.chars().map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_') { c } else { '_' }).collect()
+    id.chars()
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
 }
 
 /// FNV-1a. The hasher of the standard library may change between releases, file names must not.
-fn stable_hash(text: &str) -> u64 {
+pub fn stable_hash(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
     })

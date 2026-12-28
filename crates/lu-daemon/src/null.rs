@@ -33,7 +33,10 @@ pub fn monitor(number: usize, bounds: Rect) -> Monitor {
         name: format!("Test {number}"),
         index: number,
         bounds,
-        work_area: Rect { h: bounds.h - 40, ..bounds },
+        work_area: Rect {
+            h: bounds.h - 40,
+            ..bounds
+        },
         primary: number == 1,
         scale: 1.0,
     }
@@ -47,9 +50,15 @@ impl Platform for NullPlatform {
     fn open(&mut self, spec: PlayerSpec) -> Result<Box<dyn Player>> {
         let name = spec.wallpaper.title.clone();
         anyhow::ensure!(name != "broken", "broken wallpaper");
-        note(&self.journal, format!("open {name} x{}", spec.surfaces.len()));
+        note(
+            &self.journal,
+            format!("open {name} x{}", spec.surfaces.len()),
+        );
         spec.events.send(PlayerEvent::Ready);
-        Ok(Box::new(NullPlayer { name, journal: self.journal.clone() }))
+        Ok(Box::new(NullPlayer {
+            name,
+            journal: self.journal.clone(),
+        }))
     }
 
     fn set_autostart(&mut self, on: bool) -> Result<()> {
@@ -105,7 +114,11 @@ impl Player for NullPlayer {
 
     fn set_properties(&mut self, all: &[Property], changed: &[&str]) {
         for p in all.iter().filter(|p| changed.contains(&p.name.as_str())) {
-            self.note(format!("{}={}", p.name, p.control.value().unwrap_or_default()));
+            self.note(format!(
+                "{}={}",
+                p.name,
+                p.control.value().unwrap_or_default()
+            ));
         }
     }
 

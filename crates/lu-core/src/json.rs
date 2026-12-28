@@ -67,15 +67,18 @@ pub fn parse_lenient(text: &str) -> serde_json::Result<Value> {
 /// Lower-cases the keys of the top level object.
 pub fn lowercase_keys(value: Value) -> Value {
     match value {
-        Value::Object(map) => {
-            Value::Object(map.into_iter().map(|(k, v)| (k.to_lowercase(), v)).collect())
-        }
+        Value::Object(map) => Value::Object(
+            map.into_iter()
+                .map(|(k, v)| (k.to_lowercase(), v))
+                .collect(),
+        ),
         other => other,
     }
 }
 
 pub fn read_value(path: &Path) -> Result<Value> {
-    let bytes = fs::read(path).with_context(|| describe(path, tr("nicht lesbar", "cannot be read")))?;
+    let bytes =
+        fs::read(path).with_context(|| describe(path, tr("nicht lesbar", "cannot be read")))?;
     parse_lenient(&String::from_utf8_lossy(&bytes))
         .with_context(|| describe(path, tr("kein gültiges JSON", "not valid JSON")))
 }
@@ -92,7 +95,8 @@ pub fn write<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     }
     let tmp = path.with_extension("tmp");
     fs::write(&tmp, serde_json::to_vec_pretty(value)?)?;
-    fs::rename(&tmp, path).with_context(|| describe(path, tr("nicht schreibbar", "cannot be written")))
+    fs::rename(&tmp, path)
+        .with_context(|| describe(path, tr("nicht schreibbar", "cannot be written")))
 }
 
 #[cfg(test)]
@@ -102,8 +106,12 @@ mod tests {
 
     #[test]
     fn accepts_sloppy_files() {
-        let text = "\u{feff}{ // comment\n \"a\": [1, 2, ], /* block */ \"b\": \"x // y, }\\\"\", }";
-        assert_eq!(parse_lenient(text).unwrap(), json!({"a": [1, 2], "b": "x // y, }\""}));
+        let text =
+            "\u{feff}{ // comment\n \"a\": [1, 2, ], /* block */ \"b\": \"x // y, }\\\"\", }";
+        assert_eq!(
+            parse_lenient(text).unwrap(),
+            json!({"a": [1, 2], "b": "x // y, }\""})
+        );
     }
 
     #[test]

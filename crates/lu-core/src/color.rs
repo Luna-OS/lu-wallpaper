@@ -94,25 +94,43 @@ mod tests {
 
     #[test]
     fn no_saturation_is_grey() {
-        let c = ColorControls { saturation: -100.0, ..Default::default() };
+        let c = ColorControls {
+            saturation: -100.0,
+            ..Default::default()
+        };
         let out = c.matrix().apply([1.0, 0.0, 0.0]);
         close(out, [LUMA[0]; 3]);
     }
 
     #[test]
     fn hue_keeps_grey_and_moves_colour() {
-        let c = ColorControls { hue: 50.0, ..Default::default() };
+        let c = ColorControls {
+            hue: 50.0,
+            ..Default::default()
+        };
         close(c.matrix().apply([0.5, 0.5, 0.5]), [0.5, 0.5, 0.5]);
         assert!(c.matrix().apply([0.8, 0.2, 0.2])[0] < 0.6);
     }
 
     #[test]
     fn brightness_contrast_gamma() {
-        let up = ColorControls { brightness: 10.0, ..Default::default() };
+        let up = ColorControls {
+            brightness: 10.0,
+            ..Default::default()
+        };
         close(up.matrix().apply([0.5; 3]), [0.6; 3]);
-        let flat = ColorControls { contrast: -100.0, ..Default::default() };
+        let flat = ColorControls {
+            contrast: -100.0,
+            ..Default::default()
+        };
         close(flat.matrix().apply([0.9; 3]), [0.0; 3]);
-        let gamma = ColorControls { gamma: 100.0, ..Default::default() };
-        close(gamma.matrix().apply([0.125; 3]), [0.125f32.powf(1.0 / 8.0); 3]);
+        let gamma = ColorControls {
+            gamma: 100.0,
+            ..Default::default()
+        };
+        close(
+            gamma.matrix().apply([0.125; 3]),
+            [0.125f32.powf(1.0 / 8.0); 3],
+        );
     }
 }

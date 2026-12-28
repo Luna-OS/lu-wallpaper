@@ -17,31 +17,34 @@ const STACK: usize = 512 * 1024;
 pub fn start(mailbox: Mailbox) -> Result<()> {
     let name = socket_name().to_ns_name::<GenericNamespaced>()?;
     let listener = ListenerOptions::new().name(name).create_sync()?;
-    thread::Builder::new().name("ipc".into()).stack_size(STACK).spawn(move || {
-        for connection in listener.incoming() {
-            match connection {
-                Ok(stream) => {
-                    let mailbox = mailbox.clone();
-                    let spawned = thread::Builder::new()
-                        .name("ipc-client".into())
-                        .stack_size(STACK)
-                        .spawn(move || {
-                            if let Err(e) = serve(stream, &mailbox) {
-                                log::debug!("client: {e:#}");
-                            }
-                        });
-                    if let Err(e) = spawned {
-                        log::error!("client thread: {e}");
+    thread::Builder::new()
+        .name("ipc".into())
+        .stack_size(STACK)
+        .spawn(move || {
+            for connection in listener.incoming() {
+                match connection {
+                    Ok(stream) => {
+                        let mailbox = mailbox.clone();
+                        let spawned = thread::Builder::new()
+                            .name("ipc-client".into())
+                            .stack_size(STACK)
+                            .spawn(move || {
+                                if let Err(e) = serve(stream, &mailbox) {
+                                    log::debug!("client: {e:#}");
+                                }
+                            });
+                        if let Err(e) = spawned {
+                            log::error!("client thread: {e}");
+                        }
+                    }
+                    Err(e) => {
+                        log::warn!("pipe: {e}");
+                        // Never spin if the pipe is permanently broken.
+                        thread::sleep(std::time::Duration::from_millis(200));
                     }
                 }
-                Err(e) => {
-                    log::warn!("pipe: {e}");
-                    // Never spin if the pipe is permanently broken.
-                    thread::sleep(std::time::Duration::from_millis(200));
-                }
             }
-        }
-    })?;
+        })?;
     Ok(())
 }
 

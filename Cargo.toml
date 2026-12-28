@@ -12,12 +12,13 @@ rust-version = "1.95"
 [workspace.dependencies]
 lu-core = { path = "crates/lu-core" }
 anyhow = "1"
-log = "0.4"
+log = { version = "0.4", features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "tiff", "gif"] }
 # webview2-com is built against windows 0.62; both have to agree on the COM types.
 windows = "0.62"
+windows-core = "0.62"
 winresource = "0.1"
 
 [profile.release]

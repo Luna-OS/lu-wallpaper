@@ -29,7 +29,11 @@ pub struct Library {
 
 impl Library {
     pub fn open(root: PathBuf, lively: Option<PathBuf>) -> Self {
-        let mut library = Self { root, lively, wallpapers: Vec::new() };
+        let mut library = Self {
+            root,
+            lively,
+            wallpapers: Vec::new(),
+        };
         library.rescan();
         library
     }
@@ -56,7 +60,8 @@ impl Library {
         if let Some(lively) = self.lively.as_ref().filter(|l| **l != self.root) {
             self.wallpapers.extend(scan(lively, LIVELY_PREFIX, true));
         }
-        self.wallpapers.sort_by_cached_key(|w| (w.title.to_lowercase(), w.id.clone()));
+        self.wallpapers
+            .sort_by_cached_key(|w| (w.title.to_lowercase(), w.id.clone()));
     }
 
     /// Deletes the wallpaper folder. Original media files outside of the library stay.
@@ -65,7 +70,10 @@ impl Library {
         ensure!(
             !wallpaper.read_only && wallpaper.folder.parent() == Some(&self.root),
             "{}",
-            tr("Gehört zu Lively und wird nicht gelöscht", "Belongs to Lively and is not deleted")
+            tr(
+                "Gehört zu Lively und wird nicht gelöscht",
+                "Belongs to Lively and is not deleted"
+            )
         );
         fs::remove_dir_all(&wallpaper.folder)?;
         self.rescan();
@@ -78,7 +86,9 @@ pub fn not_found() -> &'static str {
 }
 
 fn scan(root: &Path, prefix: &str, read_only: bool) -> Vec<Wallpaper> {
-    let Ok(dir) = fs::read_dir(root) else { return Vec::new() };
+    let Ok(dir) = fs::read_dir(root) else {
+        return Vec::new();
+    };
     dir.flatten()
         .filter(|e| e.path().join(INFO_FILE).is_file())
         .filter_map(|e| {
@@ -102,17 +112,33 @@ struct Staging {
 
 impl Staging {
     fn new(root: &Path) -> Result<Self> {
-        let name = format!("{:016x}", RandomState::new().hash_one(std::time::SystemTime::now()));
+        let name = format!(
+            "{:016x}",
+            RandomState::new().hash_one(std::time::SystemTime::now())
+        );
         let path = root.join(format!(".{name}"));
-        fs::create_dir_all(&path)
-            .with_context(|| format!("{}: {}", root.display(), tr("nicht schreibbar", "cannot be written")))?;
-        Ok(Self { path, target: root.join(name) })
+        fs::create_dir_all(&path).with_context(|| {
+            format!(
+                "{}: {}",
+                root.display(),
+                tr("nicht schreibbar", "cannot be written")
+            )
+        })?;
+        Ok(Self {
+            path,
+            target: root.join(name),
+        })
     }
 
     /// Returns the id of the new wallpaper.
     fn finish(self) -> Result<String> {
         fs::rename(&self.path, &self.target)?;
-        Ok(self.target.file_name().unwrap_or_default().to_string_lossy().into_owned())
+        Ok(self
+            .target
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned())
     }
 }
 
@@ -150,14 +176,24 @@ pub fn import(
         return import_folder(root, path, allow_programs);
     }
     ensure_file(path)?;
-    if path.file_name().is_some_and(|n| n.eq_ignore_ascii_case(INFO_FILE)) {
+    if path
+        .file_name()
+        .is_some_and(|n| n.eq_ignore_ascii_case(INFO_FILE))
+    {
         return import_folder(root, path.parent().unwrap_or(path), allow_programs);
     }
-    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+    {
         return import_zip(root, path, allow_programs);
     }
     let kind = WallpaperType::from_path(path).with_context(|| {
-        format!("{}: {}", tr("Dateityp wird nicht unterstützt", "Unsupported file type"), path.display())
+        format!(
+            "{}: {}",
+            tr("Dateityp wird nicht unterstützt", "Unsupported file type"),
+            path.display()
+        )
     })?;
     if kind.is_program() && !allow_programs {
         return Err(ImportError::ContainsProgram(path.display().to_string()));
@@ -167,7 +203,11 @@ pub fn import(
     let staging = Staging::new(root)?;
     let info = WallpaperInfo {
         app_version: crate::VERSION.into(),
-        title: path.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+        title: path
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
         kind,
         file_name: path.to_string_lossy().into_owned(),
         is_absolute_path: true,
@@ -189,13 +229,22 @@ pub fn import(
 }
 
 fn ensure_file(path: &Path) -> Result<()> {
-    ensure!(path.is_file(), "{}: {}", tr("Datei nicht gefunden", "File not found"), path.display());
+    ensure!(
+        path.is_file(),
+        "{}: {}",
+        tr("Datei nicht gefunden", "File not found"),
+        path.display()
+    );
     Ok(())
 }
 
 pub fn add_url(root: &Path, address: &str) -> Result<String> {
-    let address = url::normalize(address)
-        .with_context(|| tr("Das ist keine gültige Adresse", "This is not a valid address"))?;
+    let address = url::normalize(address).with_context(|| {
+        tr(
+            "Das ist keine gültige Adresse",
+            "This is not a valid address",
+        )
+    })?;
     let title = match url::classify(&address) {
         url::WebContent::Shadertoy(id) => format!("Shadertoy {id}"),
         url::WebContent::YouTube(id) => format!("YouTube {id}"),
@@ -246,7 +295,10 @@ fn import_folder(root: &Path, folder: &Path, allow_programs: bool) -> Result<Str
 }
 
 fn no_info() -> &'static str {
-    tr("enthält keine LivelyInfo.json", "does not contain a LivelyInfo.json")
+    tr(
+        "enthält keine LivelyInfo.json",
+        "does not contain a LivelyInfo.json",
+    )
 }
 
 fn copy_dir(from: &Path, to: &Path, depth: u32) -> Result<()> {
@@ -268,8 +320,13 @@ fn copy_dir(from: &Path, to: &Path, depth: u32) -> Result<()> {
 
 fn import_zip(root: &Path, path: &Path, allow_programs: bool) -> Result<String, ImportError> {
     let file = io::BufReader::new(fs::File::open(path)?);
-    let mut zip = ZipArchive::new(file)
-        .with_context(|| format!("{}: {}", path.display(), tr("kein gültiges Zip", "not a valid zip")))?;
+    let mut zip = ZipArchive::new(file).with_context(|| {
+        format!(
+            "{}: {}",
+            path.display(),
+            tr("kein gültiges Zip", "not a valid zip")
+        )
+    })?;
     // Some authors zip the folder instead of its contents.
     let prefix = zip
         .file_names()
@@ -288,10 +345,19 @@ fn import_zip(root: &Path, path: &Path, allow_programs: bool) -> Result<String, 
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i)?;
         let name = entry.name()?.replace('\\', "/");
-        let Some(relative) = name.strip_prefix(&prefix).filter(|n| !n.is_empty()) else { continue };
-        let relative = if relative.eq_ignore_ascii_case(INFO_FILE) { INFO_FILE } else { relative };
+        let Some(relative) = name.strip_prefix(&prefix).filter(|n| !n.is_empty()) else {
+            continue;
+        };
+        let relative = if relative.eq_ignore_ascii_case(INFO_FILE) {
+            INFO_FILE
+        } else {
+            relative
+        };
         let target = join_inside(&staging.path, relative).with_context(|| {
-            format!("{}: {name:?}", tr("Unzulässiger Pfad im Zip", "Illegal path in zip"))
+            format!(
+                "{}: {name:?}",
+                tr("Unzulässiger Pfad im Zip", "Illegal path in zip")
+            )
         })?;
         if entry.is_symlink() {
             continue;
@@ -304,10 +370,16 @@ fn import_zip(root: &Path, path: &Path, allow_programs: bool) -> Result<String, 
             fs::create_dir_all(parent)?;
         }
         // The size in the header may be a lie, so count what really comes out.
-        let written = io::copy(&mut entry.by_ref().take(budget + 1), &mut fs::File::create(&target)?)?;
-        budget = budget
-            .checked_sub(written)
-            .with_context(|| tr("Das Paket ist entpackt zu groß", "The unpacked package is too large"))?;
+        let written = io::copy(
+            &mut entry.by_ref().take(budget + 1),
+            &mut fs::File::create(&target)?,
+        )?;
+        budget = budget.checked_sub(written).with_context(|| {
+            tr(
+                "Das Paket ist entpackt zu groß",
+                "The unpacked package is too large",
+            )
+        })?;
     }
     check_package(&staging.path, allow_programs)?;
     Ok(staging.finish()?)
@@ -323,15 +395,25 @@ pub fn export(wallpaper: &Wallpaper, target: &Path) -> Result<()> {
         if info.is_absolute_path {
             // The media file lives elsewhere, put it into the package.
             let source = Path::new(&wallpaper.source);
-            if !matches!(wallpaper.kind, WallpaperType::Video | WallpaperType::Picture | WallpaperType::Gif) {
+            if !matches!(
+                wallpaper.kind,
+                WallpaperType::Video | WallpaperType::Picture | WallpaperType::Gif
+            ) {
                 bail!(tr(
                     "Nur Medien und importierte Pakete lassen sich exportieren",
                     "Only media and imported packages can be exported"
                 ));
             }
-            let name = source.file_name().context("no file name")?.to_string_lossy().into_owned();
+            let name = source
+                .file_name()
+                .context("no file name")?
+                .to_string_lossy()
+                .into_owned();
             zip.start_file(name.as_str(), options)?;
-            io::copy(&mut fs::File::open(source).with_context(|| source.display().to_string())?, &mut zip)?;
+            io::copy(
+                &mut fs::File::open(source).with_context(|| source.display().to_string())?,
+                &mut zip,
+            )?;
             info.file_name = name;
             info.is_absolute_path = false;
         }
@@ -341,7 +423,10 @@ pub fn export(wallpaper: &Wallpaper, target: &Path) -> Result<()> {
         zip.start_file(INFO_FILE, options)?;
         serde_json::to_writer_pretty(&mut zip, &info)?;
         add_dir(&mut zip, &wallpaper.folder, "", options, 0)?;
-        zip.finish()?.into_inner().map_err(|e| e.into_error())?.sync_all()?;
+        zip.finish()?
+            .into_inner()
+            .map_err(|e| e.into_error())?
+            .sync_all()?;
         fs::rename(&tmp, target)?;
         Ok(())
     })();
@@ -376,13 +461,21 @@ fn add_dir<W: io::Write + io::Seek>(
 /// Reads a picture with the orientation of the camera applied.
 pub fn open_image(path: &Path) -> Result<image::DynamicImage> {
     use image::{DynamicImage, ImageDecoder, ImageReader};
-    let context = || format!("{}: {}", path.display(), tr("Bild nicht lesbar", "picture cannot be read"));
+    let context = || {
+        format!(
+            "{}: {}",
+            path.display(),
+            tr("Bild nicht lesbar", "picture cannot be read")
+        )
+    };
     let mut decoder = ImageReader::open(path)
         .and_then(ImageReader::with_guessed_format)
         .with_context(context)?
         .into_decoder()
         .with_context(context)?;
-    let orientation = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+    let orientation = decoder
+        .orientation()
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
     let mut image = DynamicImage::from_decoder(decoder).with_context(context)?;
     image.apply_orientation(orientation);
     Ok(image)
@@ -391,7 +484,9 @@ pub fn open_image(path: &Path) -> Result<image::DynamicImage> {
 /// Saves a cropped preview as JPEG.
 pub fn save_thumbnail(image: &image::DynamicImage, target: &Path) -> Result<()> {
     let (w, h) = THUMBNAIL_SIZE;
-    let small = image.resize_to_fill(w, h, image::imageops::FilterType::Triangle).into_rgb8();
+    let small = image
+        .resize_to_fill(w, h, image::imageops::FilterType::Triangle)
+        .into_rgb8();
     small.save_with_format(target, image::ImageFormat::Jpeg)?;
     Ok(())
 }
@@ -434,12 +529,17 @@ mod tests {
     fn picture_round_trip() {
         let dir = tempfile::tempdir().unwrap();
         let (root, picture) = (dir.path().join("lib"), dir.path().join("sea.png"));
-        image::RgbImage::from_pixel(64, 64, image::Rgb([1, 2, 3])).save(&picture).unwrap();
+        image::RgbImage::from_pixel(64, 64, image::Rgb([1, 2, 3]))
+            .save(&picture)
+            .unwrap();
         let id = import(&root, &picture, false, NO_THUMBNAIL).unwrap();
         let mut library = Library::open(root.clone(), None);
         let w = library.get(&id).unwrap().clone();
         assert_eq!((w.title.as_str(), w.kind), ("sea", WallpaperType::Picture));
-        assert_eq!(image::image_dimensions(w.thumbnail.as_ref().unwrap()).unwrap(), THUMBNAIL_SIZE);
+        assert_eq!(
+            image::image_dimensions(w.thumbnail.as_ref().unwrap()).unwrap(),
+            THUMBNAIL_SIZE
+        );
         assert!(library.find_source(&picture.to_string_lossy()).is_some());
 
         // Exported packages contain the picture and can be imported again.
@@ -479,17 +579,36 @@ mod tests {
     fn malicious_packages() {
         let dir = tempfile::tempdir().unwrap();
         let (root, package) = (dir.path().join("lib"), dir.path().join("a.zip"));
-        zip(&package, &[(INFO_FILE, INFO), ("index.html", ""), ("../../evil.txt", "x")]);
+        zip(
+            &package,
+            &[
+                (INFO_FILE, INFO),
+                ("index.html", ""),
+                ("../../evil.txt", "x"),
+            ],
+        );
         message(import(&root, &package, true, NO_THUMBNAIL));
         assert!(is_clean(&root) && !dir.path().join("evil.txt").exists());
 
         zip(
             &package,
-            &[(INFO_FILE, r#"{"Type": 0, "FileName": "C:\\Windows\\cmd.exe", "IsAbsolutePath": true}"#)],
+            &[(
+                INFO_FILE,
+                r#"{"Type": 0, "FileName": "C:\\Windows\\cmd.exe", "IsAbsolutePath": true}"#,
+            )],
         );
         message(import(&root, &package, true, NO_THUMBNAIL));
 
-        zip(&package, &[(INFO_FILE, r#"{"Title": "G", "Type": 5, "FileName": "g.exe"}"#), ("g.exe", "")]);
+        zip(
+            &package,
+            &[
+                (
+                    INFO_FILE,
+                    r#"{"Title": "G", "Type": 5, "FileName": "g.exe"}"#,
+                ),
+                ("g.exe", ""),
+            ],
+        );
         assert!(matches!(
             import(&root, &package, false, NO_THUMBNAIL),
             Err(ImportError::ContainsProgram(t)) if t == "G"
@@ -507,7 +626,14 @@ mod tests {
         for (name, content) in [("a.txt", "x"), ("a.zip", "x"), ("a.png", "x")] {
             fs::write(dir.path().join(name), content).unwrap();
         }
-        for name in ["empty.zip", "missing.zip", "a.txt", "a.zip", "a.png", "nope.mp4"] {
+        for name in [
+            "empty.zip",
+            "missing.zip",
+            "a.txt",
+            "a.zip",
+            "a.png",
+            "nope.mp4",
+        ] {
             message(import(&root, &dir.path().join(name), true, NO_THUMBNAIL));
             assert!(is_clean(&root), "{name}");
         }
@@ -521,8 +647,7 @@ mod tests {
         fs::write(folder.join(INFO_FILE), INFO).unwrap();
         fs::create_dir(dir.path().join("lively/broken")).unwrap();
         fs::write(dir.path().join("lively/broken").join(INFO_FILE), "{").unwrap();
-        let mut library =
-            Library::open(dir.path().join("own"), Some(dir.path().join("lively")));
+        let mut library = Library::open(dir.path().join("own"), Some(dir.path().join("lively")));
         assert_eq!(library.wallpapers().len(), 1);
         assert!(library.get("lively:x").unwrap().read_only);
         assert!(library.delete("lively:x").is_err());
@@ -535,7 +660,10 @@ mod tests {
         let id = add_url(dir.path(), "www.shadertoy.com/view/XsXXDn").unwrap();
         let library = Library::open(dir.path().into(), None);
         let w = library.get(&id).unwrap();
-        assert_eq!((w.title.as_str(), w.kind), ("Shadertoy XsXXDn", WallpaperType::Url));
+        assert_eq!(
+            (w.title.as_str(), w.kind),
+            ("Shadertoy XsXXDn", WallpaperType::Url)
+        );
         assert!(add_url(dir.path(), "file:///c:/x").is_err());
     }
 }

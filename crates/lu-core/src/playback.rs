@@ -2,7 +2,7 @@
 
 use crate::{
     Rect,
-    geometry::is_covered,
+    geometry::{is_covered, uncovered_area},
     model::Monitor,
     settings::{PauseScope, Settings},
 };
@@ -12,9 +12,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Playback {
-    /// Nobody can see it: stop everything and release what can be released.
+    /// Not a single pixel is visible: release everything that can be released.
     Hidden,
-    /// Visible but frozen.
+    /// Frozen, but the last frame has to stay. Also used behind maximised windows, because the
+    /// wallpaper still shines through the taskbar.
     Paused,
     Playing,
 }
@@ -46,8 +47,8 @@ pub struct Decision {
     pub audible: bool,
 }
 
-/// A sliver of up to 5 % may stay visible, otherwise the gap next to a snapped window or an
-/// auto-hiding taskbar would keep the wallpaper running.
+/// A sliver of up to 5 % may stay visible, otherwise the gap next to a snapped window would keep
+/// the wallpaper running.
 const TOLERANCE: f64 = 0.05;
 
 pub fn decide(
@@ -61,7 +62,10 @@ pub fn decide(
         || (settings.pause_on_remote && system.remote_session)
         || (settings.pause_on_battery && system.on_battery)
         || (settings.pause_on_battery_saver && system.battery_saver)
-        || system.windows.iter().any(|w| settings.pause_apps.contains(&w.exe));
+        || system
+            .windows
+            .iter()
+            .any(|w| settings.pause_apps.contains(&w.exe));
     let app_in_front = system.windows.iter().any(|w| w.foreground);
 
     let mut decisions: Vec<Decision> = monitors
@@ -70,19 +74,26 @@ pub fn decide(
             let rects: Vec<Rect> = system
                 .windows
                 .iter()
-                .filter_map(|w| w.rect.intersect(&m.work_area))
+                .filter_map(|w| w.rect.intersect(&m.bounds))
                 .collect();
             let covered = settings.pause_covered && is_covered(m.work_area, &rects, TOLERANCE);
+            let fullscreen = covered && uncovered_area(m.bounds, &rects) == 0;
             let focused = settings.pause_focused
-                && system.windows.iter().any(|w| w.foreground && is_mostly_on(&w.rect, m, monitors));
-            let playback = if invisible || covered {
+                && system
+                    .windows
+                    .iter()
+                    .any(|w| w.foreground && is_mostly_on(&w.rect, m, monitors));
+            let playback = if invisible || fullscreen {
                 Playback::Hidden
-            } else if paused || focused {
+            } else if covered || paused || focused {
                 Playback::Paused
             } else {
                 Playback::Playing
             };
-            Decision { playback, audible: false }
+            Decision {
+                playback,
+                audible: false,
+            }
         })
         .collect();
 
@@ -135,69 +146,132 @@ mod tests {
     }
 
     fn window(rect: Rect, foreground: bool) -> AppWindow {
-        AppWindow { rect, exe: "editor.exe".into(), foreground }
+        AppWindow {
+            rect,
+            exe: "editor.exe".into(),
+            foreground,
+        }
     }
 
     fn maximised() -> AppWindow {
         window(Rect::new(-8, -8, 1936, 1056), true)
     }
 
+    fn fullscreen() -> AppWindow {
+        window(Rect::new(0, 0, 1920, 1080), true)
+    }
+
     fn playback(settings: &Settings, paused: bool, system: &SystemState) -> Vec<Playback> {
-        decide(settings, paused, system, &monitors()).iter().map(|d| d.playback).collect()
+        decide(settings, paused, system, &monitors())
+            .iter()
+            .map(|d| d.playback)
+            .collect()
     }
 
     #[test]
     fn free_desktop_plays_with_sound() {
-        let d = decide(&Settings::default(), false, &SystemState::default(), &monitors());
+        let d = decide(
+            &Settings::default(),
+            false,
+            &SystemState::default(),
+            &monitors(),
+        );
         assert!(d.iter().all(|d| d.playback == Playing && d.audible));
     }
 
     #[test]
-    fn maximised_window_hides_only_its_monitor() {
-        let system = SystemState { windows: vec![maximised()], ..Default::default() };
-        assert_eq!(playback(&Settings::default(), false, &system), [Hidden, Playing]);
-        let all = Settings { pause_scope: PauseScope::All, ..Default::default() };
+    fn maximised_window_freezes_and_fullscreen_hides() {
+        let system = SystemState {
+            windows: vec![maximised()],
+            ..Default::default()
+        };
+        assert_eq!(
+            playback(&Settings::default(), false, &system),
+            [Paused, Playing]
+        );
+        let system = SystemState {
+            windows: vec![fullscreen()],
+            ..Default::default()
+        };
+        assert_eq!(
+            playback(&Settings::default(), false, &system),
+            [Hidden, Playing]
+        );
+        let all = Settings {
+            pause_scope: PauseScope::All,
+            ..Default::default()
+        };
         assert_eq!(playback(&all, false, &system), [Hidden, Paused]);
-        let never = Settings { pause_covered: false, ..Default::default() };
+        let never = Settings {
+            pause_covered: false,
+            ..Default::default()
+        };
         assert_eq!(playback(&never, false, &system), [Playing, Playing]);
     }
 
     #[test]
     fn small_window_only_mutes() {
         let small = window(Rect::new(100, 100, 600, 400), true);
-        let system = SystemState { windows: vec![small], ..Default::default() };
+        let system = SystemState {
+            windows: vec![small],
+            ..Default::default()
+        };
         let d = decide(&Settings::default(), false, &system, &monitors());
         assert!(d.iter().all(|d| d.playback == Playing && !d.audible));
-        let focus = Settings { pause_focused: true, ..Default::default() };
+        let focus = Settings {
+            pause_focused: true,
+            ..Default::default()
+        };
         assert_eq!(playback(&focus, false, &system), [Paused, Playing]);
     }
 
     #[test]
     fn system_states() {
         let s = Settings::default();
-        let locked = SystemState { locked: true, ..Default::default() };
+        let locked = SystemState {
+            locked: true,
+            ..Default::default()
+        };
         assert_eq!(playback(&s, false, &locked), [Hidden, Hidden]);
-        let battery = SystemState { on_battery: true, ..Default::default() };
+        let battery = SystemState {
+            on_battery: true,
+            ..Default::default()
+        };
         assert_eq!(playback(&s, false, &battery), [Playing, Playing]);
-        let s = Settings { pause_on_battery: true, ..s };
+        let s = Settings {
+            pause_on_battery: true,
+            ..s
+        };
         assert_eq!(playback(&s, false, &battery), [Paused, Paused]);
         // Pausing by hand still lets covered monitors sleep.
-        let covered = SystemState { windows: vec![maximised()], ..Default::default() };
+        let covered = SystemState {
+            windows: vec![fullscreen()],
+            ..Default::default()
+        };
         assert_eq!(playback(&s, true, &covered), [Hidden, Paused]);
     }
 
     #[test]
     fn app_rule_pauses_everything() {
-        let s = Settings { pause_apps: vec!["editor.exe".into()], ..Default::default() };
+        let s = Settings {
+            pause_apps: vec!["editor.exe".into()],
+            ..Default::default()
+        };
         let small = window(Rect::new(0, 0, 200, 200), false);
-        let system = SystemState { windows: vec![small], ..Default::default() };
+        let system = SystemState {
+            windows: vec![small],
+            ..Default::default()
+        };
         assert_eq!(playback(&s, false, &system), [Paused, Paused]);
     }
 
     #[test]
     fn audio_monitor() {
         let audible = |id: &str| {
-            let s = Settings { audio_monitor: Some(id.into()), ..Default::default() };
+            let s = Settings {
+                audio_monitor: Some(id.into()),
+                ..Default::default()
+            };
             decide(&s, false, &SystemState::default(), &monitors())
                 .iter()
                 .map(|d| d.audible)

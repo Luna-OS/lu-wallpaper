@@ -1,4 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+// Without the Windows backend nobody uses parts of the interface to it.
+#![cfg_attr(not(windows), allow(dead_code))]
 
 mod engine;
 #[cfg(any(test, not(windows)))]
@@ -8,14 +10,6 @@ mod saver;
 mod server;
 #[cfg(windows)]
 mod windows;
-
-#[cfg(windows)]
-use crate::windows::system_locale;
-
-#[cfg(not(windows))]
-fn system_locale() -> String {
-    std::env::var("LANG").unwrap_or_default()
-}
 
 #[cfg(windows)]
 fn main() {
@@ -38,11 +32,13 @@ fn main() -> anyhow::Result<()> {
         }
         fn flush(&self) {}
     }
-    log::set_logger(&Stderr).map(|()| log::set_max_level(log::LevelFilter::Info)).ok();
+    log::set_logger(&Stderr)
+        .map(|()| log::set_max_level(log::LevelFilter::Info))
+        .ok();
 
     let paths = Paths::new();
     let settings = Settings::load(&paths);
-    i18n::set_language(settings.language, &system_locale());
+    i18n::set_language(settings.language);
     let (mailbox, inbox) = platform::Mailbox::new(|| ());
     server::start(mailbox.clone())?;
     let platform = null::NullPlatform {

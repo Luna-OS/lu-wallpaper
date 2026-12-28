@@ -79,7 +79,8 @@ pub struct PlayerEvents {
 
 impl PlayerEvents {
     pub fn send(&self, event: PlayerEvent) {
-        self.mailbox.send(crate::engine::Message::Player(self.key, event));
+        self.mailbox
+            .send(crate::engine::Message::Player(self.key, event));
     }
 }
 
@@ -96,7 +97,13 @@ impl Mailbox {
         wake: impl Fn() + Send + Sync + 'static,
     ) -> (Self, mpsc::Receiver<crate::engine::Message>) {
         let (sender, receiver) = mpsc::channel();
-        (Self { sender, wake: Arc::new(wake) }, receiver)
+        (
+            Self {
+                sender,
+                wake: Arc::new(wake),
+            },
+            receiver,
+        )
     }
 
     pub fn send(&self, message: crate::engine::Message) {

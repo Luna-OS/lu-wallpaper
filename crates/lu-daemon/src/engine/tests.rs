@@ -13,10 +13,19 @@ struct Bench {
 fn add(dir: &std::path::Path, id: &str, kind: WallpaperType) {
     let folder = dir.join("Library").join(id);
     std::fs::create_dir_all(&folder).unwrap();
-    let file_name = if kind.is_online() { "https://a.de" } else { "file.bin" };
-    WallpaperInfo { title: id.into(), kind, file_name: file_name.into(), ..Default::default() }
-        .save(&folder)
-        .unwrap();
+    let file_name = if kind.is_online() {
+        "https://a.de"
+    } else {
+        "file.bin"
+    };
+    WallpaperInfo {
+        title: id.into(),
+        kind,
+        file_name: file_name.into(),
+        ..Default::default()
+    }
+    .save(&folder)
+    .unwrap();
 }
 
 impl Bench {
@@ -42,8 +51,12 @@ impl Bench {
         let journal = platform.journal.clone();
         let (mailbox, inbox) = Mailbox::new(|| ());
         let settings = Settings::load(&paths);
-        let mut bench =
-            Self { engine: Engine::new(platform, paths, settings, mailbox), inbox, journal, dir };
+        let mut bench = Self {
+            engine: Engine::new(platform, paths, settings, mailbox),
+            inbox,
+            journal,
+            dir,
+        };
         bench.pump();
         bench
     }
@@ -63,7 +76,10 @@ impl Bench {
 
     fn send(&mut self, request: Request) -> Response {
         let (tx, rx) = mpsc::channel();
-        self.engine.handle(Message::Request(request, Box::new(move |r| tx.send(r).unwrap())));
+        self.engine.handle(Message::Request(
+            request,
+            Box::new(move |r| tx.send(r).unwrap()),
+        ));
         loop {
             self.pump();
             match rx.recv_timeout(std::time::Duration::from_millis(5)) {
@@ -79,7 +95,10 @@ impl Bench {
     }
 
     fn set(&mut self, id: &str, monitor: Option<usize>) {
-        self.ok(Request::SetWallpaper { target: Target::Id(id.into()), monitor });
+        self.ok(Request::SetWallpaper {
+            target: Target::Id(id.into()),
+            monitor,
+        });
     }
 
     fn patch(&mut self, patch: Value) {
@@ -108,7 +127,15 @@ fn separate_wallpapers_survive_a_restart() {
     let mut b = Bench::new();
     b.set("video", Some(1));
     b.set("image", Some(2));
-    assert_eq!(b.log(), ["open video x1", "video volume 75", "open image x1", "image volume 75"]);
+    assert_eq!(
+        b.log(),
+        [
+            "open video x1",
+            "video volume 75",
+            "open image x1",
+            "image volume 75"
+        ]
+    );
     let active: Vec<_> = b.state().active.into_iter().map(|a| a.id).collect();
     assert_eq!(active, ["video", "image"]);
 
@@ -125,7 +152,10 @@ fn old_wallpaper_stays_until_the_new_one_is_ready() {
     b.set("image", Some(1));
     let log = b.log();
     let position = |what: &str| log.iter().position(|l| l == what).unwrap();
-    assert!(position("open image x1") < position("video closed"), "{log:?}");
+    assert!(
+        position("open image x1") < position("video closed"),
+        "{log:?}"
+    );
 }
 
 #[test]
@@ -165,7 +195,10 @@ fn closing() {
     assert_eq!(b.log(), ["video closed"]);
     b.ok(Request::CloseWallpaper { monitor: None });
     assert_eq!(b.log(), ["video closed", "refresh"]);
-    fails(b.send(Request::Seek { monitor: None, position: Amount::To(0.0) }));
+    fails(b.send(Request::Seek {
+        monitor: None,
+        position: Amount::To(0.0),
+    }));
     fails(b.send(Request::CloseWallpaper { monitor: Some(7) }));
 }
 
@@ -175,18 +208,27 @@ fn covered_monitor_sleeps() {
     b.set("video", None);
     b.log();
     let window = AppWindow {
-        rect: Rect::new(-8, -8, 1936, 1096),
+        rect: Rect::new(0, 0, 1920, 1080),
         exe: String::new(),
         foreground: true,
     };
-    let system = SystemState { windows: vec![window], ..Default::default() };
+    let system = SystemState {
+        windows: vec![window],
+        ..Default::default()
+    };
     b.engine.handle(Message::System(system.clone()));
-    assert_eq!(b.log(), ["video [Hidden]", "video volume 0", "video volume 0"]);
+    assert_eq!(
+        b.log(),
+        ["video [Hidden]", "video volume 0", "video volume 0"]
+    );
     // The same state again does nothing at all.
     b.engine.handle(Message::System(system));
     assert!(b.log().is_empty());
     b.engine.handle(Message::System(SystemState::default()));
-    assert_eq!(b.log(), ["video [Playing]", "video volume 75", "video volume 75"]);
+    assert_eq!(
+        b.log(),
+        ["video [Playing]", "video volume 75", "video volume 75"]
+    );
     b.ok(Request::SetPaused { paused: None });
     assert_eq!(b.state().active[0].playback, Playback::Paused);
 }
@@ -197,13 +239,23 @@ fn span_runs_until_everything_is_covered() {
     b.patch(json!({"arrangement": "span"}));
     b.set("video", None);
     b.log();
-    let window = |rect| AppWindow { rect, exe: String::new(), foreground: false };
+    let window = |rect| AppWindow {
+        rect,
+        exe: String::new(),
+        foreground: false,
+    };
     let first = window(Rect::new(0, 0, 1920, 1080));
     let second = window(Rect::new(1920, 0, 2560, 1440));
-    let system = SystemState { windows: vec![first.clone()], ..Default::default() };
+    let system = SystemState {
+        windows: vec![first.clone()],
+        ..Default::default()
+    };
     b.engine.handle(Message::System(system));
     assert!(b.log().is_empty());
-    let system = SystemState { windows: vec![first, second], ..Default::default() };
+    let system = SystemState {
+        windows: vec![first, second],
+        ..Default::default()
+    };
     b.engine.handle(Message::System(system));
     assert!(b.log().contains(&"video [Hidden]".into()));
 }
@@ -220,7 +272,10 @@ fn monitor_changes_and_explorer_crash() {
     b.engine.platform.monitors[0].bounds.w = 1280;
     b.engine.platform.monitors.push(second);
     b.engine.handle(Message::MonitorsChanged);
-    assert_eq!(b.log(), ["video move 1280", "open video x1", "video volume 75"]);
+    assert_eq!(
+        b.log(),
+        ["video move 1280", "open video x1", "video volume 75"]
+    );
     b.engine.handle(Message::DesktopLost);
     assert_eq!(b.log().iter().filter(|l| *l == "open video x1").count(), 2);
     // No monitors at all is a glitch while switching.
@@ -235,27 +290,41 @@ fn properties_per_monitor() {
     b.set("video", None);
     b.log();
     let values = |v: Value| v.as_object().unwrap().clone();
-    let set = |monitor, v| Request::SetProperties { id: "video".into(), monitor, values: values(v) };
+    let set = |monitor, v| Request::SetProperties {
+        id: "video".into(),
+        monitor,
+        values: values(v),
+    };
     b.ok(set(Some(2), json!({"brightness": 20})));
     assert_eq!(b.log(), ["video brightness=20"]);
     fails(b.send(set(Some(2), json!({"nope": 1}))));
     fails(b.send(set(Some(2), json!({"brightness": "x"}))));
 
     let mut b = b.restart();
-    let mut value = |monitor| match b
-        .send(Request::GetProperties { id: "video".into(), monitor: Some(monitor) })
-    {
-        Response::Properties { properties } => {
-            properties.iter().find(|p| p.name == "brightness").unwrap().control.value()
-        }
+    let mut value = |monitor| match b.send(Request::GetProperties {
+        id: "video".into(),
+        monitor: Some(monitor),
+    }) {
+        Response::Properties { properties } => properties
+            .iter()
+            .find(|p| p.name == "brightness")
+            .unwrap()
+            .control
+            .value(),
         other => panic!("{other:?}"),
     };
     assert_eq!((value(1), value(2)), (Some(json!(0)), Some(json!(20))));
 
     b.log();
-    b.ok(Request::SetActiveProperties { monitor: None, values: values(json!({"speed": 2})) });
+    b.ok(Request::SetActiveProperties {
+        monitor: None,
+        values: values(json!({"speed": 2})),
+    });
     assert_eq!(b.log(), ["video speed=2", "video speed=2"]);
-    b.ok(Request::ResetProperties { id: "video".into(), monitor: Some(2) });
+    b.ok(Request::ResetProperties {
+        id: "video".into(),
+        monitor: Some(2),
+    });
     assert!(b.log().contains(&"video brightness=0".into()));
 }
 
@@ -265,10 +334,19 @@ fn settings() {
     b.set("video", Some(1));
     b.log();
     b.patch(json!({"autostart": true, "scaler": "contain", "volume": 20}));
-    assert_eq!(b.log(), ["autostart true", "video volume 20", "video scaler=2"]);
-    fails(b.send(Request::PatchSettings { patch: json!({"nope": 1}) }));
-    fails(b.send(Request::PatchSettings { patch: json!({"volume": "loud"}) }));
-    b.ok(Request::SetVolume { volume: Amount::By(-50.0) });
+    assert_eq!(
+        b.log(),
+        ["autostart true", "video volume 20", "video scaler=2"]
+    );
+    fails(b.send(Request::PatchSettings {
+        patch: json!({"nope": 1}),
+    }));
+    fails(b.send(Request::PatchSettings {
+        patch: json!({"volume": "loud"}),
+    }));
+    b.ok(Request::SetVolume {
+        volume: Amount::By(-50.0),
+    });
     assert_eq!(b.state().settings.volume, 0);
     let mut b = b.restart();
     let s = b.state().settings;
@@ -279,10 +357,14 @@ fn settings() {
 fn failures_are_shown_and_can_be_retried() {
     let mut b = Bench::new();
     b.set("broken", Some(1));
-    assert_eq!(b.state().active[0].error.as_deref(), Some("broken wallpaper"));
+    assert_eq!(
+        b.state().active[0].error.as_deref(),
+        Some("broken wallpaper")
+    );
     b.set("video", Some(1));
     let key = b.engine.running[0].key;
-    b.engine.handle(Message::Player(key, PlayerEvent::Failed("codec".into())));
+    b.engine
+        .handle(Message::Player(key, PlayerEvent::Failed("codec".into())));
     assert_eq!(b.state().active[0].error.as_deref(), Some("codec"));
     b.log();
     b.set("video", Some(1));
@@ -295,8 +377,13 @@ fn library_requests() {
     let mut b = Bench::new();
     let picture = b.dir.path().join("neu.png");
     image::RgbImage::new(32, 32).save(&picture).unwrap();
-    let import = |path: &std::path::Path| Request::Import { path: path.into(), allow_programs: false };
-    let Response::Added { id } = b.send(import(&picture)) else { panic!() };
+    let import = |path: &std::path::Path| Request::Import {
+        path: path.into(),
+        allow_programs: false,
+    };
+    let Response::Added { id } = b.send(import(&picture)) else {
+        panic!()
+    };
     // The same file is not added twice.
     assert_eq!(b.send(import(&picture)), Response::Added { id: id.clone() });
     b.set(&id, Some(1));
@@ -307,8 +394,13 @@ fn library_requests() {
 
     let program = b.dir.path().join("x.exe");
     std::fs::write(&program, "").unwrap();
-    assert!(matches!(b.send(import(&program)), Response::ConfirmProgram { .. }));
-    fails(b.send(Request::AddUrl { url: "file:///x".into() }));
+    assert!(matches!(
+        b.send(import(&program)),
+        Response::ConfirmProgram { .. }
+    ));
+    fails(b.send(Request::AddUrl {
+        url: "file:///x".into(),
+    }));
     fails(b.send(Request::Delete { id: "nope".into() }));
 }
 
@@ -316,7 +408,10 @@ fn library_requests() {
 fn random_never_starts_a_program() {
     let mut b = Bench::new();
     for _ in 0..40 {
-        b.ok(Request::SetWallpaper { target: Target::Random, monitor: Some(1) });
+        b.ok(Request::SetWallpaper {
+            target: Target::Random,
+            monitor: Some(1),
+        });
         assert_ne!(b.state().active[0].id, "game");
     }
 }

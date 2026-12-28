@@ -37,7 +37,9 @@ fn open(data: &Arc<[u8]>) -> Result<Decoder<Source>> {
     options.set_memory_limit(MemoryLimit::Bytes(
         const { std::num::NonZeroU64::new(512 * 1024 * 1024).unwrap() },
     ));
-    options.read_info(Cursor::new(data.clone())).context(tr("GIF nicht lesbar", "GIF cannot be read"))
+    options
+        .read_info(Cursor::new(data.clone()))
+        .context(tr("GIF nicht lesbar", "GIF cannot be read"))
 }
 
 fn no_frame() -> &'static str {
@@ -49,7 +51,11 @@ impl GifPlayer {
         let data: Arc<[u8]> = data.into();
         let decoder = open(&data)?;
         let (width, height) = (usize::from(decoder.width()), usize::from(decoder.height()));
-        ensure!(width > 0 && height > 0, "{}", tr("GIF ist leer", "GIF is empty"));
+        ensure!(
+            width > 0 && height > 0,
+            "{}",
+            tr("GIF ist leer", "GIF is empty")
+        );
         Ok(Self {
             canvas: vec![0; width * height * 4],
             data,
@@ -125,11 +131,18 @@ impl GifPlayer {
             w: usize::from(frame.width).min(self.width.saturating_sub(x)),
             h: usize::from(frame.height).min(self.height.saturating_sub(y)),
         };
-        let source_rows = frame.buffer.chunks_exact(usize::from(frame.width).max(1) * 4);
+        let source_rows = frame
+            .buffer
+            .chunks_exact(usize::from(frame.width).max(1) * 4);
         for (row, source) in (area.y..area.y + area.h).zip(source_rows) {
             let start = row * stride + area.x * 4;
             let target = &mut self.canvas[start..start + area.w * 4];
-            for (dst, src) in target.as_chunks_mut::<4>().0.iter_mut().zip(source.as_chunks().0) {
+            for (dst, src) in target
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(source.as_chunks().0)
+            {
                 if src[3] != 0 {
                     *dst = *src;
                 }

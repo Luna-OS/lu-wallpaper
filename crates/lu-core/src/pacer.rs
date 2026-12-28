@@ -90,7 +90,10 @@ mod tests {
         for fps in [23.976, 25.0, 30.0, 59.94, 60.0] {
             let (wakeups, worst) = simulate(fps, 10.0);
             let per_frame = f64::from(wakeups) / (fps * 10.0);
-            assert!(per_frame < 4.0, "{fps} fps: {per_frame:.1} wakeups per frame");
+            assert!(
+                per_frame < 4.0,
+                "{fps} fps: {per_frame:.1} wakeups per frame"
+            );
             assert!(worst < 0.0045, "{fps} fps: {worst:.4} s late");
         }
     }

@@ -2,7 +2,8 @@
 //! pipe.
 
 use crate::{
-    APP_NAME, i18n::tr,
+    APP_NAME,
+    i18n::tr,
     model::{Monitor, Wallpaper},
     playback::Playback,
     properties::{Property, Values},
@@ -15,6 +16,8 @@ use serde_json::Value;
 use std::{
     io::{BufRead, BufReader, Read, Write},
     path::PathBuf,
+    process::{Command, Stdio},
+    time::Duration,
 };
 
 /// Longest accepted message.
@@ -27,26 +30,68 @@ pub enum Request {
     /// Keeps the connection open and sends a new state after every change.
     Subscribe,
     /// `monitor`: number from the state, `None` = all.
-    SetWallpaper { target: Target, monitor: Option<usize> },
-    CloseWallpaper { monitor: Option<usize> },
+    SetWallpaper {
+        target: Target,
+        monitor: Option<usize>,
+    },
+    CloseWallpaper {
+        monitor: Option<usize>,
+    },
     /// Adds a file, folder or package. Known files return their existing entry.
-    Import { path: PathBuf, allow_programs: bool },
-    AddUrl { url: String },
-    Delete { id: String },
-    Export { id: String, path: PathBuf },
-    GetProperties { id: String, monitor: Option<usize> },
+    Import {
+        path: PathBuf,
+        allow_programs: bool,
+    },
+    AddUrl {
+        url: String,
+    },
+    Delete {
+        id: String,
+    },
+    Export {
+        id: String,
+        path: PathBuf,
+    },
+    GetProperties {
+        id: String,
+        monitor: Option<usize>,
+    },
     /// Properties that are missing keep their value.
-    SetProperties { id: String, monitor: Option<usize>, values: Values },
-    ResetProperties { id: String, monitor: Option<usize> },
+    SetProperties {
+        id: String,
+        monitor: Option<usize>,
+        values: Values,
+    },
+    ResetProperties {
+        id: String,
+        monitor: Option<usize>,
+    },
     /// Changes properties of whatever is running right now.
-    SetActiveProperties { monitor: Option<usize>, values: Values },
-    Seek { monitor: Option<usize>, position: Seek },
+    SetActiveProperties {
+        monitor: Option<usize>,
+        values: Values,
+    },
+    Seek {
+        monitor: Option<usize>,
+        position: Seek,
+    },
     /// Partial update of the settings.
-    PatchSettings { patch: Value },
-    SetVolume { volume: Amount },
-    SetPaused { paused: Option<bool> },
-    SetDesktopIcons { visible: bool },
-    Screenshot { monitor: Option<usize>, path: PathBuf },
+    PatchSettings {
+        patch: Value,
+    },
+    SetVolume {
+        volume: Amount,
+    },
+    SetPaused {
+        paused: Option<bool>,
+    },
+    SetDesktopIcons {
+        visible: bool,
+    },
+    Screenshot {
+        monitor: Option<usize>,
+        path: PathBuf,
+    },
     ShowUi,
     Screensaver,
     Quit,
@@ -74,7 +119,11 @@ impl Amount {
     pub fn parse(text: &str) -> Option<Self> {
         let text = text.trim();
         let value: f64 = text.parse().ok().filter(|v: &f64| v.is_finite())?;
-        Some(if text.starts_with(['+', '-']) { Self::By(value) } else { Self::To(value) })
+        Some(if text.starts_with(['+', '-']) {
+            Self::By(value)
+        } else {
+            Self::To(value)
+        })
     }
 
     pub fn apply(self, current: f64) -> f64 {
@@ -90,13 +139,23 @@ impl Amount {
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum Response {
     Ok,
-    State { state: Box<State> },
-    Properties { properties: Vec<Property> },
+    State {
+        state: Box<State>,
+    },
+    Properties {
+        properties: Vec<Property>,
+    },
     /// Id of the new library entry.
-    Added { id: String },
+    Added {
+        id: String,
+    },
     /// The package starts a program. Repeat with `allow_programs` once the user agreed.
-    ConfirmProgram { title: String },
-    Error { message: String },
+    ConfirmProgram {
+        title: String,
+    },
+    Error {
+        message: String,
+    },
 }
 
 impl From<Result<()>> for Response {
@@ -110,7 +169,9 @@ impl From<Result<()>> for Response {
 
 impl Response {
     pub fn error(e: &anyhow::Error) -> Self {
-        Self::Error { message: format!("{e:#}") }
+        Self::Error {
+            message: format!("{e:#}"),
+        }
     }
 }
 
@@ -131,12 +192,16 @@ pub struct Active {
     /// Ids of the monitors it is shown on.
     pub monitors: Vec<String>,
     pub playback: Playback,
+    /// The first frame is on the screen.
+    pub ready: bool,
     pub error: Option<String>,
 }
 
 impl State {
     pub fn active_on(&self, monitor: &str) -> Option<&Active> {
-        self.active.iter().find(|a| a.monitors.iter().any(|m| m == monitor))
+        self.active
+            .iter()
+            .find(|a| a.monitors.iter().any(|m| m == monitor))
     }
 
     pub fn wallpaper(&self, id: &str) -> Option<&Wallpaper> {
@@ -154,8 +219,13 @@ pub fn socket_name() -> String {
     if let Ok(name) = std::env::var("LU_WALLPAPER_PIPE") {
         return name;
     }
-    let user = std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default();
-    let user: String = user.chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
+    let user = std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
+        .unwrap_or_default();
+    let user: String = user
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { '_' })
+        .collect();
     format!("lu-wallpaper-{user}")
 }
 
@@ -186,7 +256,32 @@ impl Client {
         let name = socket_name().to_ns_name::<GenericNamespaced>()?;
         let stream = Stream::connect(name)
             .with_context(|| format!("{APP_NAME} {}", tr("läuft nicht", "is not running")))?;
-        Ok(Self { stream: BufReader::new(stream) })
+        Ok(Self {
+            stream: BufReader::new(stream),
+        })
+    }
+
+    /// Starts the background process if it is not running yet.
+    pub fn connect_or_start() -> Result<Self> {
+        if let Ok(client) = Self::connect() {
+            return Ok(client);
+        }
+        let program = std::env::current_exe()?
+            .with_file_name(format!("lu-wallpaper{}", std::env::consts::EXE_SUFFIX));
+        Command::new(&program)
+            .arg("--background")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .with_context(|| program.display().to_string())?;
+        for _ in 0..100 {
+            std::thread::sleep(Duration::from_millis(50));
+            if let Ok(client) = Self::connect() {
+                return Ok(client);
+            }
+        }
+        Self::connect()
     }
 
     pub fn request(&mut self, request: &Request) -> Result<Response> {
@@ -217,10 +312,21 @@ mod tests {
     fn messages_survive_the_round_trip() {
         let requests = [
             Request::GetState,
-            Request::SetWallpaper { target: Target::Id("ä".into()), monitor: Some(2) },
-            Request::Import { path: "C:\\ä b.mp4".into(), allow_programs: false },
-            Request::Seek { monitor: None, position: Amount::By(-5.0) },
-            Request::PatchSettings { patch: serde_json::json!({"volume": 3}) },
+            Request::SetWallpaper {
+                target: Target::Id("ä".into()),
+                monitor: Some(2),
+            },
+            Request::Import {
+                path: "C:\\ä b.mp4".into(),
+                allow_programs: false,
+            },
+            Request::Seek {
+                monitor: None,
+                position: Amount::By(-5.0),
+            },
+            Request::PatchSettings {
+                patch: serde_json::json!({"volume": 3}),
+            },
         ];
         let mut wire = Vec::new();
         for r in &requests {

@@ -53,7 +53,10 @@ impl WallpaperType {
     }
 
     pub fn is_web(self) -> bool {
-        matches!(self, Self::Web | Self::WebAudio | Self::Url | Self::VideoStream)
+        matches!(
+            self,
+            Self::Web | Self::WebAudio | Self::Url | Self::VideoStream
+        )
     }
 
     /// Starts a foreign program.
@@ -87,8 +90,12 @@ impl WallpaperType {
 
 fn lenient_type<'de, D: Deserializer<'de>>(d: D) -> Result<WallpaperType, D::Error> {
     let value = serde_json::Value::deserialize(d)?;
-    WallpaperType::parse(&value)
-        .ok_or_else(|| serde::de::Error::custom(format!("{} {value}", tr("unbekannter Wallpaper-Typ", "unknown wallpaper type"))))
+    WallpaperType::parse(&value).ok_or_else(|| {
+        serde::de::Error::custom(format!(
+            "{} {value}",
+            tr("unbekannter Wallpaper-Typ", "unknown wallpaper type")
+        ))
+    })
 }
 
 /// Older files contain `null` for everything that was left empty.
@@ -106,9 +113,15 @@ mod type_as_number {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all(serialize = "PascalCase", deserialize = "lowercase"))]
+#[serde(
+    default,
+    rename_all(serialize = "PascalCase", deserialize = "lowercase")
+)]
 pub struct WallpaperInfo {
-    #[serde(rename(serialize = "AppVersion", deserialize = "appversion"), deserialize_with = "nullable")]
+    #[serde(
+        rename(serialize = "AppVersion", deserialize = "appversion"),
+        deserialize_with = "nullable"
+    )]
     pub app_version: String,
     #[serde(deserialize_with = "nullable")]
     pub title: String,
@@ -128,11 +141,17 @@ pub struct WallpaperInfo {
         deserialize_with = "lenient_type"
     )]
     pub kind: WallpaperType,
-    #[serde(rename(serialize = "FileName", deserialize = "filename"), deserialize_with = "nullable")]
+    #[serde(
+        rename(serialize = "FileName", deserialize = "filename"),
+        deserialize_with = "nullable"
+    )]
     pub file_name: String,
     #[serde(deserialize_with = "nullable")]
     pub arguments: String,
-    #[serde(rename(serialize = "IsAbsolutePath", deserialize = "isabsolutepath"), deserialize_with = "nullable")]
+    #[serde(
+        rename(serialize = "IsAbsolutePath", deserialize = "isabsolutepath"),
+        deserialize_with = "nullable"
+    )]
     pub is_absolute_path: bool,
     pub id: Option<String>,
     pub tags: Option<Vec<String>>,
@@ -209,14 +228,22 @@ impl Wallpaper {
         let source = if info.kind.is_online() {
             match crate::url::normalize(&info.file_name) {
                 Some(url) => url,
-                None => bail!("{}: {}", tr("Ungültige Adresse", "Invalid address"), info.file_name),
+                None => bail!(
+                    "{}: {}",
+                    tr("Ungültige Adresse", "Invalid address"),
+                    info.file_name
+                ),
             }
         } else if info.is_absolute_path {
             info.file_name.clone()
         } else {
             match join_inside(folder, &info.file_name) {
                 Some(path) => path.to_string_lossy().into_owned(),
-                None => bail!("{}: {:?}", tr("Ungültiger Dateiname", "Invalid file name"), info.file_name),
+                None => bail!(
+                    "{}: {:?}",
+                    tr("Ungültiger Dateiname", "Invalid file name"),
+                    info.file_name
+                ),
             }
         };
         // The animated preview is a GIF and only useful if there is no still image.
@@ -269,13 +296,20 @@ pub struct WebFeatures {
 
 impl WebFeatures {
     pub fn of(wallpaper: &Wallpaper) -> Self {
-        let mut f = Self { audio: wallpaper.kind == WallpaperType::WebAudio, ..Self::default() };
+        let mut f = Self {
+            audio: wallpaper.kind == WallpaperType::WebAudio,
+            ..Self::default()
+        };
         let mut words = wallpaper.arguments.split_whitespace().peekable();
         while let Some(word) = words.next() {
-            let Some(name) = word.strip_prefix("--") else { continue };
+            let Some(name) = word.strip_prefix("--") else {
+                continue;
+            };
             let name = name.strip_prefix("wallpaper-").unwrap_or(name);
             // `--audio` and `--audio true` both switch it on.
-            let on = !words.peek().is_some_and(|v| v.eq_ignore_ascii_case("false"));
+            let on = !words
+                .peek()
+                .is_some_and(|v| v.eq_ignore_ascii_case("false"));
             match name.to_ascii_lowercase().as_str() {
                 "audio" => f.audio = on,
                 "system-information" => f.system_information = on,
@@ -334,7 +368,11 @@ mod tests {
         assert!(Path::new(&w.source).ends_with("abc/index.html"));
         assert_eq!(
             WebFeatures::of(&w),
-            WebFeatures { audio: true, system_information: true, ..Default::default() }
+            WebFeatures {
+                audio: true,
+                system_information: true,
+                ..Default::default()
+            }
         );
     }
 
@@ -355,7 +393,13 @@ mod tests {
         };
         let value = serde_json::to_value(&info).unwrap();
         assert_eq!(value["Type"], 11);
-        for key in ["AppVersion", "FileName", "IsAbsolutePath", "Title", "Arguments"] {
+        for key in [
+            "AppVersion",
+            "FileName",
+            "IsAbsolutePath",
+            "Title",
+            "Arguments",
+        ] {
             assert!(value.get(key).is_some(), "{key} fehlt");
         }
         assert_eq!(WallpaperInfo::from_value(value).unwrap(), info);
@@ -363,10 +407,24 @@ mod tests {
 
     #[test]
     fn files_cannot_escape_the_folder() {
-        for name in ["../x.html", "..\\x.html", "/etc/passwd", "C:\\x.exe", "a/../../b", "", "."] {
-            assert!(wallpaper(json!({"Type": 1, "FileName": name})).is_err(), "{name:?}");
+        for name in [
+            "../x.html",
+            "..\\x.html",
+            "/etc/passwd",
+            "C:\\x.exe",
+            "a/../../b",
+            "",
+            ".",
+        ] {
+            assert!(
+                wallpaper(json!({"Type": 1, "FileName": name})).is_err(),
+                "{name:?}"
+            );
         }
-        assert_eq!(join_inside(Path::new("/f"), "a\\b.png"), Some("/f/a/b.png".into()));
+        assert_eq!(
+            join_inside(Path::new("/f"), "a\\b.png"),
+            Some("/f/a/b.png".into())
+        );
     }
 
     #[test]
