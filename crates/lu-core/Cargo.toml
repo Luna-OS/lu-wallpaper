@@ -1,0 +1,22 @@
+[package]
+name = "lu-core"
+description = "Platform independent parts of Lu Wallpaper: library, properties, playback rules, IPC"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+gif = "0.14"
+image.workspace = true
+interprocess = "2.4"
+log.workspace = true
+realfft = "3"
+serde.workspace = true
+serde_json.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile = "3"

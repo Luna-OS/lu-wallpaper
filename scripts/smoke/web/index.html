@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<meta charset="utf-8" />
+<title>Smoke test</title>
+<style>
+    html, body { margin: 0; height: 100%; background: #102030; }
+    #box { position: absolute; left: 40%; top: 40%; width: 20%; height: 20%; background: white; }
+</style>
+<div id="box"></div>
+<script>
+    // The colour comes from LivelyProperties.json, so a wrong colour means that properties fail.
+    function livelyPropertyListener(name, value) {
+        if (name === "background") document.body.style.background = value;
+    }
+    const box = document.getElementById("box");
+    (function frame(time) {
+        box.style.transform = `translateX(${Math.sin(time / 500) * 50}px)`;
+        requestAnimationFrame(frame);
+    })(0);
+</script>
