@@ -42,7 +42,7 @@ function Invoke-Lu {
     $start.StandardOutputEncoding = $start.StandardErrorEncoding = [System.Text.Encoding]::UTF8
     $process = [System.Diagnostics.Process]::Start($start)
     $text, $problem = $process.StandardOutput.ReadToEndAsync(), $process.StandardError.ReadToEndAsync()
-    if (-not [System.Threading.Tasks.Task]::WaitAll(@($text, $problem), 30000)) {
+    if (-not [System.Threading.Tasks.Task]::WaitAll(@($text, $problem), 20000)) {
         throw "lu $args does not finish (process has exited: $($process.HasExited))"
     }
     $process.WaitForExit()
@@ -73,6 +73,17 @@ function Save-Screen([string]$name) {
 
 # Colour in the lower part of the right side: far away from icons and taskbar.
 function Get-Colour($bitmap) { $bitmap.GetPixel([int]($bitmap.Width * 0.9), [int]($bitmap.Height * 0.8)) }
+
+# Whether something is different, looked at in many places.
+function Test-Moves($first, $second) {
+    foreach ($x in 1..19) {
+        foreach ($y in 1..8) {
+            $point = [int]($first.Width * $x / 20), [int]($first.Height * $y / 10)
+            if ($first.GetPixel($point[0], $point[1]) -ne $second.GetPixel($point[0], $point[1])) { return $true }
+        }
+    }
+    $false
+}
 
 function Test-Colour($colour, [int]$r, [int]$g, [int]$b) {
     ([math]::Abs($colour.R - $r) -le 12) -and ([math]::Abs($colour.G - $g) -le 12) -and
@@ -149,7 +160,7 @@ try {
         $first = Save-Screen "3-video"
         Start-Sleep -Milliseconds 1500
         $second = Save-Screen "3-video-later"
-        Check ((Get-Colour $first) -ne (Get-Colour $second)) "Video moves"
+        Check (Test-Moves $first $second) "Video moves"
         $first.Dispose(); $second.Dispose()
         Measure-Load "Video 1080p30" "läuft" | Out-Null
         $shot = Join-Path $Output "3-video-own-screenshot.png"
@@ -165,7 +176,7 @@ try {
         $first = Save-Screen "3-video-resumed"
         Start-Sleep -Milliseconds 1500
         $second = Save-Screen "3-video-resumed-later"
-        Check ((Get-Colour $first) -ne (Get-Colour $second)) "Video continues after the pause"
+        Check (Test-Moves $first $second) "Video continues after the pause"
         $first.Dispose(); $second.Dispose()
     }
 
@@ -189,18 +200,25 @@ try {
     }
 
     # ---- Program --------------------------------------------------------------------------------
-    $calc = Join-Path $env:WINDIR "System32/charmap.exe"
-    if (Test-Path $calc) {
-        & $lu set $calc 2>$null
-        Check ($LASTEXITCODE -eq 2) "Program needs permission"
-        Invoke-Lu set $calc --allow-programs | Out-Null
-        $ready = Wait-Until { $a = Get-Active; $a.ready -or $a.error }
-        Check ((Get-Active).ready) "Program starts $((Get-Active).error)"
-        Start-Sleep -Seconds 1
-        (Save-Screen "5-program").Dispose()
-        Invoke-Lu close | Out-Null
-        Check (Wait-Until { -not (Get-Process charmap -ErrorAction SilentlyContinue) } 5) "Program is closed"
-    }
+    # PowerShell 7 cannot create programs, the old one can.
+    $app = Join-Path $Output "test-program.exe"
+    $code = 'using System.Windows.Forms; static class P { [System.STAThread] static void Main() { ' +
+        'Application.Run(new Form { Text = "Test", BackColor = System.Drawing.Color.FromArgb(120, 0, 200) }); } }'
+    powershell -NoProfile -Command ("Add-Type -TypeDefinition '$code' -OutputType WindowsApplication " +
+        "-OutputAssembly '$app' -ReferencedAssemblies System.Windows.Forms, System.Drawing") | Out-Null
+    & $lu set $app 2>$null
+    Check ($LASTEXITCODE -eq 2) "Program needs permission"
+    Invoke-Lu set $app --allow-programs | Out-Null
+    $ready = Wait-Until { $a = Get-Active; $a.ready -or $a.error }
+    Check ((Get-Active).ready) "Program starts $((Get-Active).error)"
+    Start-Sleep -Seconds 1
+    $screen = Save-Screen "5-program"
+    $colour = Get-Colour $screen
+    Check (Test-Colour $colour 120 0 200) "Program is on the desktop ($colour)"
+    $screen.Dispose()
+    Invoke-Lu close | Out-Null
+    Check (Wait-Until { -not (Get-Process test-program -ErrorAction SilentlyContinue) } 5) "Program is closed"
+    Remove-Item $app -ErrorAction SilentlyContinue
 
     # ---- Pausing behind windows -----------------------------------------------------------------
     if (Set-Wallpaper "Video again" (Join-Path $media "clip.mp4")) {
@@ -217,7 +235,7 @@ try {
 
     # ---- Window -----------------------------------------------------------------------------------
     Invoke-Lu ui | Out-Null
-    $open = Wait-Until { [Native]::FindWindow($null, "Lu Wallpaper") -ne 0 } 15
+    $open = Wait-Until { [Native]::FindWindow([NullString]::Value, "Lu Wallpaper") -ne 0 } 15
     Check $open "Window opens"
     Start-Sleep -Seconds 3
     (Save-Screen "8-window").Dispose()
@@ -231,7 +249,7 @@ try {
 
     # ---- Explorer restart -----------------------------------------------------------------------
     Get-Process explorer | Stop-Process -Force
-    if (-not (Wait-Until { [Native]::FindWindow("Progman", $null) -ne 0 } 10)) { Start-Process explorer }
+    if (-not (Wait-Until { [Native]::FindWindow("Progman", [NullString]::Value) -ne 0 } 10)) { Start-Process explorer }
     Start-Sleep -Seconds 6
     Check (Wait-Until { (Get-Active).ready } 20) "Survives a restart of Explorer"
     (New-Object -ComObject Shell.Application).MinimizeAll()
@@ -239,7 +257,7 @@ try {
     $first = Save-Screen "6-after-explorer"
     Start-Sleep -Milliseconds 1500
     $second = Save-Screen "6-after-explorer-later"
-    Check ((Get-Colour $first) -ne (Get-Colour $second)) "Video moves after the restart of Explorer"
+    Check (Test-Moves $first $second) "Video moves after the restart of Explorer"
     $first.Dispose(); $second.Dispose()
 
     Invoke-Lu quit | Out-Null

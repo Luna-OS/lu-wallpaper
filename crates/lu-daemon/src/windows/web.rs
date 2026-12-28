@@ -7,7 +7,7 @@
 //! suspended (invisible, the browser puts the whole renderer to sleep).
 
 use super::{
-    desktop::Desktop,
+    desktop::{Content, Desktop},
     feeds::{self, Needs},
     input,
     tasks::{after, on_main},
@@ -143,7 +143,7 @@ impl WebPlayer {
         let page = Rc::new(Page {
             key: spec.events.key,
             desktop,
-            host: desktop.create_window(bounds)?,
+            host: desktop.create_window(bounds, Content::Children)?,
             features: WebFeatures::of(&wallpaper),
             wallpaper,
             browser_data,
